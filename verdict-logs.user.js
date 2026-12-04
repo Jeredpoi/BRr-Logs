@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.85
+// @version      1.2.86
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -23,7 +23,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.85
+// @version      1.2.86
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -40,7 +40,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.85';
+const VERSION = '1.2.86';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const BRAND = { version: VERSION, dev: { mail: MAIL } };
 
@@ -5539,6 +5539,14 @@ tr.vdl-done { opacity: .45; }
 .vdl-dates { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; }
 .vdl-dates button { height: 28px; padding: 0 11px; border-radius: 8px; font-weight: 650; font-size: 12px; line-height: 1; font-family: inherit; color: #fff; border: 1px solid color-mix(in srgb, ${acc} 40%, transparent); background: color-mix(in srgb, ${acc} 14%, transparent); cursor: pointer; }
 .vdl-dates button:hover { background: ${acc}; }
+.vdl-fx { margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.08); display: grid; gap: 12px; }
+.vdl-fx[hidden] { display: none; }
+.vdl-fx-sec[hidden] { display: none; }
+.vdl-fx-t { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: rgba(232,234,238,.5); margin-bottom: 6px; }
+.vdl-fx-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.vdl-fx-row button { height: 28px; padding: 0 10px; border-radius: 8px; font: 600 12px/1 inherit; font-family: inherit; color: #e8eaee; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.05); cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vdl-fx-row button:hover { background: color-mix(in srgb, ${acc} 30%, transparent); border-color: color-mix(in srgb, ${acc} 55%, transparent); }
+.vdl-fx-row button.pri { border-color: color-mix(in srgb, ${acc} 45%, transparent); background: color-mix(in srgb, ${acc} 16%, transparent); color: #fff; }
 .vdl-trade { display: inline-flex; align-items: center; margin-left: 10px; padding: 2px 10px; vertical-align: middle; border-radius: 7px; font-size: 12px; font-weight: 700; color: #fff; cursor: pointer; background: color-mix(in srgb, ${acc} 80%, #1b6cff); box-shadow: 0 2px 8px -3px ${acc}; }
 .vdl-trade:hover { filter: brightness(1.12); }
 /* Bootstrap 5.3 красит ячейки светлой заливкой через inset box-shadow поверх любого фона — убираем, ячейки тёмные */
@@ -5734,7 +5742,7 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
             x.setAttribute('list', x.dataset.vdlList);
             delete x.dataset.vdlList;
         });
-        document.querySelectorAll('.vdl-dates, .vdl-mini, .vdl-trade, .vdl-cnt, .vdl-bot, .vdl-multi').forEach(x => x.remove());
+        document.querySelectorAll('.vdl-dates, .vdl-fx, .vdl-mini, .vdl-trade, .vdl-cnt, .vdl-bot, .vdl-multi').forEach(x => x.remove());
         document.querySelectorAll('td').forEach(td => td.dataset.vdl !== undefined && this.reset(td));
     },
     fromHash() {
@@ -5788,8 +5796,132 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
             form.insertBefore(bar, form.firstChild);
         };
         place();
-        this.qmo = new MutationObserver(U.debounce(() => !this.off && place(), 300));
+        this.filterTools();
+        this.qmo = new MutationObserver(
+            U.debounce(() => {
+                if (this.off) return;
+                place();
+                this.filterTools();
+            }, 300)
+        );
         this.qmo.observe(document.body, { childList: true, subtree: true });
+    },
+
+    // под фильтрами: действия с игроком из поля «Игрок», быстрые категории, недавние ники
+    FX_CATS: ['RP чат', 'NonRP чат', 'Трейды', 'Подключения/Отключения', 'Взаимодействие с игроками', 'Банковская система', 'Античит'],
+    filterTools() {
+        const box = document.querySelector('#log-filter');
+        const form = document.querySelector('#log-filter-form');
+        if (!box || !form) return;
+        let fx = box.querySelector('.vdl-fx');
+        if (!fx) {
+            fx = document.createElement('div');
+            fx.className = 'vdl-fx';
+            fx.innerHTML = `<div class="vdl-fx-sec" data-s="pl"><div class="vdl-fx-t">Игрок</div><div class="vdl-fx-row" data-r="pl"></div></div>
+              <div class="vdl-fx-sec" data-s="cat"><div class="vdl-fx-t">Категория</div><div class="vdl-fx-row" data-r="cat"></div></div>
+              <div class="vdl-fx-sec" data-s="rec"><div class="vdl-fx-t">Недавние</div><div class="vdl-fx-row" data-r="rec"></div></div>`;
+            form.after(fx);
+            // поиск запомним по нажатию «Применить» (и Enter в форме)
+            const remember = () => {
+                const v = (this.nickInput() || {}).value;
+                if (v) this.rememberNick(v.trim());
+            };
+            form.addEventListener('submit', remember, true);
+            form.addEventListener('click', e => e.target.closest('.btn-primary, [type="submit"]') && remember(), true);
+            form.addEventListener('input', U.debounce(() => this.fillFx(), 200), true);
+        }
+        this.fillFx();
+    },
+    nickInput() {
+        return document.querySelector('#playerNameInput, #log-filter-form input[name="player_name__exact"]');
+    },
+    rememberNick(v) {
+        if (!/^[A-Za-z0-9]+_[A-Za-z0-9]+$/.test(v)) return;
+        Store.set('fxRecent', [v, ...Store.get('fxRecent', []).filter(x => x.toLowerCase() !== v.toLowerCase())].slice(0, 8));
+        this.fillFx();
+    },
+    // поле сайта (Vue) меняем как пользователь: значение + событие input
+    setField(el, v) {
+        el.value = v;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+    },
+    apply() {
+        const b = document.querySelector('#log-filter-form .main-btns .btn-primary, #log-filter-form .btn-primary, #log-filter-form [type="submit"]');
+        if (b) b.click();
+    },
+    // категория — пунктом выпадающего списка сайта
+    pickCat(name) {
+        const ms = document.querySelector('#log-filter-form .multiselect');
+        const li = [...document.querySelectorAll('#log-filter-form .multiselect-option')].find(x => x.textContent.trim() === name);
+        if (!ms || !li) return false;
+        ms.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        ms.focus();
+        li.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        li.click();
+        return true;
+    },
+    fillFx() {
+        const fx = document.querySelector('#log-filter .vdl-fx');
+        if (!fx) return;
+        const btn = (t, on, pri) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.textContent = t;
+            b.title = t;
+            if (pri) b.className = 'pri';
+            b.onclick = on;
+            return b;
+        };
+        const sec = (k, items) => {
+            const row = fx.querySelector(`[data-r="${k}"]`);
+            row.replaceChildren(...items);
+            fx.querySelector(`[data-s="${k}"]`).hidden = !items.length;
+            return items.length;
+        };
+        const inp = this.nickInput();
+        const nick = inp ? inp.value.trim() : '';
+        const ok = /^[A-Za-z0-9]+_[A-Za-z0-9]+$/.test(nick);
+        // перерисовка меняет страницу и снова будит наблюдатель — без изменений ничего не трогаем
+        const sig = [nick, Store.get('fxRecent', []).join(','), document.querySelectorAll('#log-filter-form .multiselect-option').length].join('|');
+        if (fx._sig === sig) return;
+        fx._sig = sig;
+        let n = sec(
+            'pl',
+            ok
+                ? [
+                      btn('Аналитика', () => Panel.open('nick', nick), true),
+                      btn('Сравнить', () => {
+                          Store.set('cmpLast', Object.assign({}, Store.get('cmpLast', {}), { ma: 'nick', qa: nick, qb: '' }));
+                          if (CompareView.scrim) {
+                              CompareView.scrim.remove();
+                              CompareView.scrim = null;
+                          }
+                          CompareView.open();
+                      }),
+                      btn('Админ-действия', () => AdminView.open(nick))
+                  ]
+                : []
+        );
+        // только категории, которые есть в списке сайта
+        const have = new Set([...document.querySelectorAll('#log-filter-form .multiselect-option')].map(x => x.textContent.trim()));
+        n += sec(
+            'cat',
+            this.FX_CATS.filter(c => have.has(c)).map(c => btn(c, () => this.pickCat(c) && setTimeout(() => this.apply(), 60)))
+        );
+        const rec = Store.get('fxRecent', []).filter(x => x.toLowerCase() !== nick.toLowerCase());
+        n += sec(
+            'rec',
+            rec.map(v =>
+                btn(v, () => {
+                    if (!inp) return;
+                    this.setField(inp, v);
+                    this.rememberNick(v);
+                    setTimeout(() => this.apply(), 60);
+                })
+            )
+        );
+        fx.hidden = !n;
     },
 
     // окно настроек подсветки
