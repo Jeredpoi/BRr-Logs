@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.86
+// @version      1.2.87
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -23,7 +23,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.86
+// @version      1.2.87
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -40,7 +40,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.86';
+const VERSION = '1.2.87';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const BRAND = { version: VERSION, dev: { mail: MAIL } };
 
@@ -5531,6 +5531,11 @@ const LogsPage = {
 .vdl-hcog:hover { background: ${acc}; }
 .vdl-mini { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-left: 6px; vertical-align: middle; border-radius: 6px; border: 1px solid color-mix(in srgb, ${acc} 45%, transparent); background: color-mix(in srgb, ${acc} 16%, transparent); color: #fff; font-size: 11px; cursor: pointer; opacity: .75; }
 .vdl-mini:hover { opacity: 1; background: ${acc}; }
+.vdl-wait { background: radial-gradient(circle at 50% 46%, color-mix(in srgb, ${acc} 16%, rgba(9,11,16,.78)), rgba(5,6,9,.86)) !important; backdrop-filter: blur(6px) saturate(1.15) !important; opacity: 1 !important; }
+.vdl-wait * { background-color: transparent !important; }
+.vdl-wait-t { color: #eef0f4 !important; font-weight: 800 !important; letter-spacing: .08em; text-shadow: 0 0 26px color-mix(in srgb, ${acc} 70%, transparent), 0 2px 10px rgba(0,0,0,.6) !important; }
+.vdl-wait [class*="spin"], .vdl-wait [class*="load"], .vdl-wait svg { color: ${acc} !important; stroke: ${acc} !important; border-color: ${acc} !important; border-right-color: transparent !important; filter: drop-shadow(0 0 10px color-mix(in srgb, ${acc} 60%, transparent)); }
+.vdl-hl.vdl-solo { background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); }
 .vdl-hl { border-radius: 6px; padding: 1px 6px; transition: box-shadow .12s, filter .12s; }
 .vdl-hl.hot { filter: brightness(1.3); box-shadow: 0 0 0 2px #fff7; }
 .vdl-cnt { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 18px; margin-left: 6px; padding: 0 5px; vertical-align: middle; border-radius: 999px; font-size: 11px; font-weight: 800; color: #fff; cursor: pointer; }
@@ -5607,6 +5612,7 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
                 this.placeHead();
                 this.decorate();
                 this.selects();
+                this.waitBox();
                 CatLearn.learn().catch(() => {});
             } finally {
                 if (!this.off) mo.observe(document.body, { childList: true, subtree: true, characterData: true });
@@ -5623,6 +5629,28 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
         this.fromHash();
         this._onHash = () => this.fromHash();
         addEventListener('hashchange', this._onHash);
+    },
+    // окно сайта «Пожалуйста, подождите…» (белая пелена) — помечаем, оформление в CSS .vdl-wait
+    waitBox() {
+        if (this._wait && this._wait.isConnected) return;
+        let leaf = null;
+        try {
+            leaf = document.evaluate("//body//*[not(self::script) and not(self::style)][contains(translate(text(),'ПОДОЖДИТЕ','подождите'),'подождите')]", document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+        } catch {
+            return;
+        }
+        if (!leaf || leaf.closest('#vdl-layer, .vdl-fx, td')) return;
+        // самый внешний слой fixed/absolute над текстом — это и есть пелена
+        let box = null;
+        for (let el = leaf.parentElement; el && el !== document.body; el = el.parentElement) {
+            const p = getComputedStyle(el).position;
+            if (p === 'fixed' || p === 'absolute') box = el;
+        }
+        box = box || leaf.parentElement;
+        if (!box || box === document.body) return;
+        box.classList.add('vdl-wait');
+        leaf.classList.add('vdl-wait-t');
+        this._wait = box;
     },
     // доступ закрыли — убираем всё своё со страницы и больше ничего не размечаем
     // подсказки поля ввода (<input list> + <datalist>, например «Категория»): Edge рисует их белой пеленой.
@@ -5735,6 +5763,7 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
         // открытые окна и их загрузки
         Layer.closeModals(true);
         if (this.head) this.head.remove();
+        document.querySelectorAll('.vdl-wait, .vdl-wait-t').forEach(x => x.classList.remove('vdl-wait', 'vdl-wait-t'));
         if (this.st) this.st.remove();
         document.querySelectorAll('.vdl-dl').forEach(x => x.remove());
         document.querySelectorAll('input[data-vdl-list]').forEach(x => {
@@ -6015,7 +6044,7 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
                 while (p.firstChild) td.insertBefore(p.firstChild, p);
                 p.remove();
             } else {
-                p.classList.remove('vdl-hl', 'hot');
+                p.classList.remove('vdl-hl', 'hot', 'vdl-solo');
                 if (!p.className) p.removeAttribute('class');
                 p.style.background = p.style.boxShadow = '';
                 p.onmouseenter = p.onmouseleave = null;
@@ -6196,9 +6225,12 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
                 const n = tds.length;
                 const h = hue.get(val);
                 const isDone = !!done[val];
+                // IP / устройство, встреченные один раз, — нейтральной плашкой, чтобы все были видны
+                const solo = h == null && c[type].on && type !== 'nick';
+                const key = solo ? 's' : String(h);
                 tds.forEach(td => {
                     let pill = td.querySelector('.vdl-hl');
-                    if (h != null && !pill) {
+                    if ((h != null || solo) && !pill) {
                         const txt = [...td.childNodes].find(x => x.nodeType === 3 && x.textContent.trim());
                         const link = !txt && td.querySelector(':scope > a');
                         if (txt) {
@@ -6218,12 +6250,13 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
                         }
                     }
                     // значение больше не повторяется — подсветку снимаем совсем
-                    if (h == null && pill) {
+                    if (h == null && !solo && pill) {
                         this.unpill(td);
                         pill = null;
                     }
-                    if (pill && pill.dataset.vdlH !== String(h)) {
-                        pill.dataset.vdlH = String(h);
+                    if (pill && pill.dataset.vdlH !== key) {
+                        pill.dataset.vdlH = key;
+                        pill.classList.toggle('vdl-solo', solo);
                         pill.style.background = h != null ? `hsla(${h},72%,55%,.3)` : '';
                         pill.style.boxShadow = h != null ? `inset 0 0 0 1px hsla(${h},80%,65%,.6)` : '';
                     }
