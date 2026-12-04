@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.88
+// @version      1.2.89
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -23,7 +23,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.88
+// @version      1.2.89
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -40,7 +40,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.88';
+const VERSION = '1.2.89';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const BRAND = { version: VERSION, dev: { mail: MAIL } };
 
@@ -5547,6 +5547,11 @@ tr.vdl-done { opacity: .45; }
 .vdl-dates { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; }
 .vdl-dates button { height: 28px; padding: 0 11px; border-radius: 8px; font-weight: 650; font-size: 12px; line-height: 1; font-family: inherit; color: #fff; border: 1px solid color-mix(in srgb, ${acc} 40%, transparent); background: color-mix(in srgb, ${acc} 14%, transparent); cursor: pointer; }
 .vdl-dates button:hover { background: ${acc}; }
+.vdl-split { flex: 0 0 10px; align-self: flex-start; position: sticky; top: 44px; height: calc(100vh - 44px); margin: 0 -6px 0 2px; cursor: col-resize; z-index: 5; touch-action: none; }
+.vdl-split[hidden] { display: none; }
+.vdl-split::after { content: ""; position: absolute; left: 4px; top: 50%; width: 3px; height: 54px; margin-top: -27px; border-radius: 3px; background: rgba(255,255,255,.22); transition: background .12s, height .12s; }
+.vdl-split:hover::after, .vdl-split.drag::after { background: ${acc}; height: 90px; margin-top: -45px; }
+.vdl-split.drag { cursor: col-resize; }
 .vdl-fx { margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.08); display: grid; gap: 12px; }
 .vdl-fx[hidden] { display: none; }
 .vdl-fx-sec[hidden] { display: none; }
@@ -5778,7 +5783,7 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
             x.setAttribute('list', x.dataset.vdlList);
             delete x.dataset.vdlList;
         });
-        document.querySelectorAll('.vdl-dates, .vdl-fx, .vdl-mini, .vdl-trade, .vdl-cnt, .vdl-bot, .vdl-multi').forEach(x => x.remove());
+        document.querySelectorAll('.vdl-split, .vdl-dates, .vdl-fx, .vdl-mini, .vdl-trade, .vdl-cnt, .vdl-bot, .vdl-multi').forEach(x => x.remove());
         document.querySelectorAll('td').forEach(td => td.dataset.vdl !== undefined && this.reset(td));
     },
     fromHash() {
@@ -5851,7 +5856,49 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
 
     // под фильтрами: действия с игроком из поля «Игрок», быстрые категории, недавние ники
     FX_CATS: ['RP чат', 'NonRP чат', 'Трейды', 'Подключения/Отключения', 'Взаимодействие с игроками', 'Банковская система', 'Античит'],
+    // перетаскиваемая граница между таблицей и фильтрами: ширина панели — в --vdl-fw, запоминается
+    splitter() {
+        const sec = document.querySelector('#log-filter-section');
+        const wrap = sec && sec.parentElement;
+        const root = document.documentElement;
+        const lim = w => Math.round(Math.max(300, Math.min(w, Math.min(1000, innerWidth * 0.65))));
+        if (!root.style.getPropertyValue('--vdl-fw')) {
+            const w = Store.get('filterW', 0);
+            if (w) root.style.setProperty('--vdl-fw', lim(w) + 'px');
+        }
+        if (!sec || !wrap) return;
+        let sp = wrap.querySelector(':scope > .vdl-split');
+        if (!sp) {
+            sp = document.createElement('div');
+            sp.className = 'vdl-split';
+            sp.title = 'Потяни, чтобы изменить ширину фильтров';
+            sp.addEventListener('pointerdown', e => {
+                e.preventDefault();
+                sp.setPointerCapture(e.pointerId);
+                sp.classList.add('drag');
+                const x0 = e.clientX,
+                    w0 = sec.getBoundingClientRect().width;
+                const move = ev => root.style.setProperty('--vdl-fw', lim(w0 + x0 - ev.clientX) + 'px');
+                const up = () => {
+                    sp.classList.remove('drag');
+                    sp.removeEventListener('pointermove', move);
+                    Store.set('filterW', sec.getBoundingClientRect().width);
+                };
+                sp.addEventListener('pointermove', move);
+                sp.addEventListener('pointerup', up, { once: true });
+                sp.addEventListener('pointercancel', up, { once: true });
+            });
+            // двойной клик — обычная ширина
+            sp.addEventListener('dblclick', () => {
+                root.style.removeProperty('--vdl-fw');
+                Store.set('filterW', 0);
+            });
+        }
+        if (sp.nextElementSibling !== sec) wrap.insertBefore(sp, sec);
+        sp.hidden = getComputedStyle(sec).display === 'none' || getComputedStyle(sec).position === 'fixed';
+    },
     filterTools() {
+        this.splitter();
         const box = document.querySelector('#log-filter');
         const form = document.querySelector('#log-filter-form');
         if (!box || !form) return;
