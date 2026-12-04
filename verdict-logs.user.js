@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.89
+// @version      1.2.90
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -23,7 +23,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.89
+// @version      1.2.90
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -40,7 +40,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.89';
+const VERSION = '1.2.90';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const BRAND = { version: VERSION, dev: { mail: MAIL } };
 
@@ -5535,11 +5535,11 @@ const LogsPage = {
 .vdl-wait * { background-color: transparent !important; }
 .vdl-wait-t { color: #eef0f4 !important; font: 800 22px/1.3 Inter, "Segoe UI", system-ui, sans-serif !important; letter-spacing: .06em; text-shadow: 0 0 26px color-mix(in srgb, ${acc} 70%, transparent), 0 2px 10px rgba(0,0,0,.6) !important; }
 .vdl-wait [class*="spin"], .vdl-wait [class*="load"], .vdl-wait svg { color: ${acc} !important; stroke: ${acc} !important; border-color: ${acc} !important; border-right-color: transparent !important; filter: drop-shadow(0 0 10px color-mix(in srgb, ${acc} 60%, transparent)); }
-.vdl-hl.vdl-solo { background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); }
+.vdl-hl.vdl-solo { background: rgba(255,255,255,.13); box-shadow: inset 0 0 0 1px rgba(255,255,255,.3); }
 td[data-hk] { white-space: nowrap; }
 td.vdl-uuid { font-size: 11px; white-space: nowrap; cursor: help; }
 .vdl-uuidv { display: inline-block; max-width: 92px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
-.vdl-hl { border-radius: 6px; padding: 1px 6px; transition: box-shadow .12s, filter .12s; }
+.vdl-hl { border-radius: 7px; padding: 2px 8px; font-weight: 600; transition: box-shadow .12s, filter .12s; }
 .vdl-hl.hot { filter: brightness(1.3); box-shadow: 0 0 0 2px #fff7; }
 .vdl-cnt { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 18px; margin-left: 6px; padding: 0 5px; vertical-align: middle; border-radius: 999px; font-size: 11px; font-weight: 800; color: #fff; cursor: pointer; }
 .vdl-done { text-decoration: line-through; }
@@ -6412,10 +6412,8 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
                     if (pill && pill.dataset.vdlH !== key) {
                         pill.dataset.vdlH = key;
                         pill.classList.toggle('vdl-solo', solo);
-                        // ники — заливкой, IP и устройства — рамкой, чтобы в соседних столбцах не путались
-                        const fill = type === 'nick' ? 0.3 : 0.12;
-                        pill.style.background = h != null ? `hsla(${h},72%,55%,${fill})` : '';
-                        pill.style.boxShadow = h != null ? `inset 0 0 0 1px hsla(${h},80%,65%,${type === 'nick' ? 0.6 : 0.85})` : '';
+                                                pill.style.background = h != null ? `hsla(${h},72%,55%,.34)` : '';
+                        pill.style.boxShadow = h != null ? `inset 0 0 0 1px hsla(${h},80%,65%,.7)` : '';
                     }
                     let cnt = td.querySelector('.vdl-cnt');
                     // «×N» — только у повторов (ник, встреченный один раз, просто окрашен)
