@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.87
+// @version      1.2.88
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -23,7 +23,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.87
+// @version      1.2.88
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -40,7 +40,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.87';
+const VERSION = '1.2.88';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const BRAND = { version: VERSION, dev: { mail: MAIL } };
 
@@ -5529,13 +5529,16 @@ const LogsPage = {
 .vdl-multi { display: inline-flex; align-items: center; margin-left: 6px; padding: 0 6px; height: 18px; vertical-align: middle; border-radius: 999px; font-size: 11px; font-weight: 800; color: #1a1205; background: #f5a524; cursor: help; }
 .vdl-hcog { padding: 0 8px; background: rgba(255,255,255,.08); border: 1px solid color-mix(in srgb, ${acc} 40%, transparent); box-shadow: none; }
 .vdl-hcog:hover { background: ${acc}; }
-.vdl-mini { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-left: 6px; vertical-align: middle; border-radius: 6px; border: 1px solid color-mix(in srgb, ${acc} 45%, transparent); background: color-mix(in srgb, ${acc} 16%, transparent); color: #fff; font-size: 11px; cursor: pointer; opacity: .75; }
+.vdl-mini { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-left: 6px; vertical-align: middle; border-radius: 6px; border: 1px solid color-mix(in srgb, ${acc} 45%, transparent); background: color-mix(in srgb, ${acc} 16%, transparent); color: #fff; font-size: 11px; cursor: pointer; opacity: .9; }
 .vdl-mini:hover { opacity: 1; background: ${acc}; }
-.vdl-wait { background: radial-gradient(circle at 50% 46%, color-mix(in srgb, ${acc} 16%, rgba(9,11,16,.78)), rgba(5,6,9,.86)) !important; backdrop-filter: blur(6px) saturate(1.15) !important; opacity: 1 !important; }
+.vdl-wait { background: radial-gradient(circle at 50% 46%, color-mix(in srgb, ${acc} 7%, rgba(9,11,16,.78)), rgba(5,6,9,.86)) !important; backdrop-filter: blur(6px) saturate(1.15) !important; opacity: 1 !important; }
 .vdl-wait * { background-color: transparent !important; }
-.vdl-wait-t { color: #eef0f4 !important; font-weight: 800 !important; letter-spacing: .08em; text-shadow: 0 0 26px color-mix(in srgb, ${acc} 70%, transparent), 0 2px 10px rgba(0,0,0,.6) !important; }
+.vdl-wait-t { color: #eef0f4 !important; font: 800 22px/1.3 Inter, "Segoe UI", system-ui, sans-serif !important; letter-spacing: .06em; text-shadow: 0 0 26px color-mix(in srgb, ${acc} 70%, transparent), 0 2px 10px rgba(0,0,0,.6) !important; }
 .vdl-wait [class*="spin"], .vdl-wait [class*="load"], .vdl-wait svg { color: ${acc} !important; stroke: ${acc} !important; border-color: ${acc} !important; border-right-color: transparent !important; filter: drop-shadow(0 0 10px color-mix(in srgb, ${acc} 60%, transparent)); }
 .vdl-hl.vdl-solo { background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); }
+td[data-hk] { white-space: nowrap; }
+td.vdl-uuid { font-size: 11px; white-space: nowrap; cursor: help; }
+.vdl-uuidv { display: inline-block; max-width: 92px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
 .vdl-hl { border-radius: 6px; padding: 1px 6px; transition: box-shadow .12s, filter .12s; }
 .vdl-hl.hot { filter: brightness(1.3); box-shadow: 0 0 0 2px #fff7; }
 .vdl-cnt { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 18px; margin-left: 6px; padding: 0 5px; vertical-align: middle; border-radius: 999px; font-size: 11px; font-weight: 800; color: #fff; cursor: pointer; }
@@ -5547,10 +5550,14 @@ tr.vdl-done { opacity: .45; }
 .vdl-fx { margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.08); display: grid; gap: 12px; }
 .vdl-fx[hidden] { display: none; }
 .vdl-fx-sec[hidden] { display: none; }
-.vdl-fx-t { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: rgba(232,234,238,.5); margin-bottom: 6px; }
+.vdl-fx-t { font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: rgba(232,234,238,.7); margin-bottom: 6px; }
 .vdl-fx-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .vdl-fx-row button { height: 28px; padding: 0 10px; border-radius: 8px; font: 600 12px/1 inherit; font-family: inherit; color: #e8eaee; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.05); cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vdl-fx-row button:hover { background: color-mix(in srgb, ${acc} 30%, transparent); border-color: color-mix(in srgb, ${acc} 55%, transparent); }
+.vdl-fx-row button.on { background: ${acc}; border-color: ${acc}; color: #1a1205; }
+.vdl-fx-row button.ghost { border-style: dashed; background: transparent; color: rgba(232,234,238,.7); }
+.vdl-fx-x { margin-left: 8px; opacity: .55; font-weight: 800; }
+.vdl-fx-x:hover { opacity: 1; color: #e5484d; }
 .vdl-fx-row button.pri { border-color: color-mix(in srgb, ${acc} 45%, transparent); background: color-mix(in srgb, ${acc} 16%, transparent); color: #fff; }
 .vdl-trade { display: inline-flex; align-items: center; margin-left: 10px; padding: 2px 10px; vertical-align: middle; border-radius: 7px; font-size: 12px; font-weight: 700; color: #fff; cursor: pointer; background: color-mix(in srgb, ${acc} 80%, #1b6cff); box-shadow: 0 2px 8px -3px ${acc}; }
 .vdl-trade:hover { filter: brightness(1.12); }
@@ -5793,7 +5800,7 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
     quickDates() {
         const place = () => {
             const form = document.querySelector('#log-filter-form, #log-filter');
-            if (!form || form.querySelector('.vdl-dates')) return;
+            if (!form || document.querySelector('.vdl-dates')) return;
             const bar = document.createElement('div');
             bar.className = 'vdl-dates';
             // полночь по часам компьютера, как в календаре сайта
@@ -5804,6 +5811,9 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
                 return d.getTime();
             };
             const ranges = [
+                ['15 мин', () => [Date.now() - 9e5, Date.now()]],
+                ['1 час', () => [Date.now() - 36e5, Date.now()]],
+                ['3 часа', () => [Date.now() - 108e5, Date.now()]],
                 ['Сегодня', () => [mskMid(0), Date.now()]],
                 ['Вчера', () => [mskMid(1), mskMid(0)]],
                 ['7 дней', () => [Date.now() - 7 * 864e5, Date.now()]],
@@ -5822,7 +5832,10 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
                 };
                 bar.appendChild(bt);
             });
-            form.insertBefore(bar, form.firstChild);
+            // под заголовком «Фильтры»; без него — первым в форме
+            const h = document.querySelector('#log-filter-heading');
+            if (h && form.contains(h)) h.after(bar);
+            else form.insertBefore(bar, form.firstChild);
         };
         place();
         this.filterTools();
@@ -5848,18 +5861,53 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
             fx.className = 'vdl-fx';
             fx.innerHTML = `<div class="vdl-fx-sec" data-s="pl"><div class="vdl-fx-t">Игрок</div><div class="vdl-fx-row" data-r="pl"></div></div>
               <div class="vdl-fx-sec" data-s="cat"><div class="vdl-fx-t">Категория</div><div class="vdl-fx-row" data-r="cat"></div></div>
+              <div class="vdl-fx-sec" data-s="tpl"><div class="vdl-fx-t">Шаблоны</div><div class="vdl-fx-row" data-r="tpl"></div></div>
               <div class="vdl-fx-sec" data-s="rec"><div class="vdl-fx-t">Недавние</div><div class="vdl-fx-row" data-r="rec"></div></div>`;
             form.after(fx);
             // поиск запомним по нажатию «Применить» (и Enter в форме)
             const remember = () => {
                 const v = (this.nickInput() || {}).value;
                 if (v) this.rememberNick(v.trim());
+                const cat = this.curCat();
+                if (cat) {
+                    const u = Store.get('fxCatUse', {});
+                    u[cat] = (u[cat] || 0) + 1;
+                    Store.set('fxCatUse', u);
+                }
             };
             form.addEventListener('submit', remember, true);
             form.addEventListener('click', e => e.target.closest('.btn-primary, [type="submit"]') && remember(), true);
             form.addEventListener('input', U.debounce(() => this.fillFx(), 200), true);
         }
         this.fillFx();
+    },
+    // поля формы сайта по подписи-заглушке
+    field(re) {
+        return [...document.querySelectorAll('#log-filter-form input, #log-filter-form textarea')].find(x => x.type !== 'hidden' && !x.classList.contains('multiselect-search') && re.test(x.placeholder || ''));
+    },
+    curCat() {
+        const l = document.querySelector('#log-filter-form .multiselect-single-label');
+        const t = l ? l.textContent.trim() : '';
+        return /любая/i.test(t) ? '' : t;
+    },
+    // текущий набор фильтров (категория, ник, ID, IP, описание)
+    snap() {
+        const v = re => ((this.field(re) || {}).value || '').trim();
+        const nk = this.nickInput();
+        const desc = document.querySelector('#log-filter-form textarea');
+        return { cat: this.curCat(), nick: nk ? nk.value.trim() : '', id: v(/^ID/i), ip: v(/^IP/i), desc: desc ? desc.value.trim() : '' };
+    },
+    tplName(t) {
+        return [t.cat, t.nick, t.id && 'ID ' + t.id, t.ip, t.desc && '«' + t.desc.slice(0, 18) + '»'].filter(Boolean).join(' · ');
+    },
+    useTpl(t) {
+        if (t.cat) this.pickCat(t.cat);
+        const set = (el, v) => el && this.setField(el, v || '');
+        set(this.nickInput(), t.nick);
+        set(this.field(/^ID/i), t.id);
+        set(this.field(/^IP/i), t.ip);
+        set(document.querySelector('#log-filter-form textarea'), t.desc);
+        setTimeout(() => this.apply(), 80);
     },
     nickInput() {
         return document.querySelector('#playerNameInput, #log-filter-form input[name="player_name__exact"]');
@@ -5912,7 +5960,12 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
         const nick = inp ? inp.value.trim() : '';
         const ok = /^[A-Za-z0-9]+_[A-Za-z0-9]+$/.test(nick);
         // перерисовка меняет страницу и снова будит наблюдатель — без изменений ничего не трогаем
-        const sig = [nick, Store.get('fxRecent', []).join(','), document.querySelectorAll('#log-filter-form .multiselect-option').length].join('|');
+        const ipIn = this.field(/^IP/i),
+            idIn = this.field(/^ID/i);
+        const ip = ipIn ? ipIn.value.trim() : '',
+            pid = idIn ? idIn.value.trim() : '';
+        const cur = this.snap();
+        const sig = [nick, ip, pid, JSON.stringify(cur), fx._all ? 1 : 0, JSON.stringify(Store.get('fxTpl', [])), Store.get('fxRecent', []).join(','), document.querySelectorAll('#log-filter-form .multiselect-option').length].join('|');
         if (fx._sig === sig) return;
         fx._sig = sig;
         let n = sec(
@@ -5930,14 +5983,57 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
                       }),
                       btn('Админ-действия', () => AdminView.open(nick))
                   ]
-                : []
+                : [
+                      ...(IP_RE.test(ip) ? [btn('Аналитика по IP', () => Panel.open('ip', ip), true)] : []),
+                      ...(/^\d{2,}$/.test(pid) ? [btn('Аналитика по ID', () => Panel.open('id', pid), true)] : [])
+                  ]
         );
         // только категории, которые есть в списке сайта
         const have = new Set([...document.querySelectorAll('#log-filter-form .multiselect-option')].map(x => x.textContent.trim()));
-        n += sec(
-            'cat',
-            this.FX_CATS.filter(c => have.has(c)).map(c => btn(c, () => this.pickCat(c) && setTimeout(() => this.apply(), 60)))
-        );
+        // частые: свои по числу поисков, затем основные; «Все» — весь список сайта
+        const use = Store.get('fxCatUse', {});
+        const used = Object.keys(use).filter(c => have.has(c)).sort((a, b) => use[b] - use[a]);
+        const top = [...new Set([...used, ...this.FX_CATS.filter(c => have.has(c))])].slice(0, 9);
+        const list = fx._all ? [...have].filter(c => c && !/любая/i.test(c)) : top;
+        const catBtn = c => {
+            const b = btn(c, () => this.pickCat(c) && setTimeout(() => this.apply(), 60));
+            if (c === cur.cat) b.classList.add('on');
+            return b;
+        };
+        const more = btn(fx._all ? 'Свернуть' : 'Все ▾', () => {
+            fx._all = !fx._all;
+            fx._sig = '';
+            this.fillFx();
+        });
+        more.classList.add('ghost');
+        n += sec('cat', list.length ? [...list.map(catBtn), more] : []);
+        // шаблоны: сохранить текущий набор фильтров и применять в один клик
+        const tpls = Store.get('fxTpl', []);
+        const has = cur.cat || cur.nick || cur.id || cur.ip || cur.desc;
+        const same = t => ['cat', 'nick', 'id', 'ip', 'desc'].every(k => (t[k] || '') === cur[k]);
+        const tb = tpls.map((t, i) => {
+            const b = btn(this.tplName(t), () => this.useTpl(t));
+            if (same(t)) b.classList.add('on');
+            const x = document.createElement('span');
+            x.className = 'vdl-fx-x';
+            x.textContent = '×';
+            x.onclick = e => {
+                e.stopPropagation();
+                Store.set('fxTpl', Store.get('fxTpl', []).filter((_, j) => j !== i));
+                this.fillFx();
+            };
+            b.appendChild(x);
+            return b;
+        });
+        if (has && !tpls.some(same)) {
+            const add = btn('＋ Сохранить текущие', () => {
+                Store.set('fxTpl', [Object.assign({}, cur), ...Store.get('fxTpl', [])].slice(0, 10));
+                this.fillFx();
+            });
+            add.classList.add('ghost');
+            tb.push(add);
+        }
+        n += sec('tpl', tb);
         const rec = Store.get('fxRecent', []).filter(x => x.toLowerCase() !== nick.toLowerCase());
         n += sec(
             'rec',
@@ -6081,6 +6177,18 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
             }
             if (!td.dataset.vdl) {
                 const t = td.textContent.trim();
+                // UUID аккаунта — в одну строку, целиком в подсказке
+                if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(t)) {
+                    td.classList.add('vdl-uuid');
+                    td.title = t;
+                    const tn = [...td.childNodes].find(x => x.nodeType === 3 && x.textContent.trim());
+                    if (tn) {
+                        const sp = document.createElement('span');
+                        sp.className = 'vdl-uuidv';
+                        td.insertBefore(sp, tn);
+                        sp.appendChild(tn);
+                    }
+                }
                 let mode = '',
                     val = '';
                 if (IP_RE.test(t)) (mode = 'ip'), (val = t);
@@ -6257,8 +6365,10 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
                     if (pill && pill.dataset.vdlH !== key) {
                         pill.dataset.vdlH = key;
                         pill.classList.toggle('vdl-solo', solo);
-                        pill.style.background = h != null ? `hsla(${h},72%,55%,.3)` : '';
-                        pill.style.boxShadow = h != null ? `inset 0 0 0 1px hsla(${h},80%,65%,.6)` : '';
+                        // ники — заливкой, IP и устройства — рамкой, чтобы в соседних столбцах не путались
+                        const fill = type === 'nick' ? 0.3 : 0.12;
+                        pill.style.background = h != null ? `hsla(${h},72%,55%,${fill})` : '';
+                        pill.style.boxShadow = h != null ? `inset 0 0 0 1px hsla(${h},80%,65%,${type === 'nick' ? 0.6 : 0.85})` : '';
                     }
                     let cnt = td.querySelector('.vdl-cnt');
                     // «×N» — только у повторов (ник, встреченный один раз, просто окрашен)
