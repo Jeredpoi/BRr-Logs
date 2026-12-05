@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.95
+// @version      1.2.96
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды) и подсчёт админ-действий за период, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -23,7 +23,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.95
+// @version      1.2.96
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды) и подсчёт админ-действий за период, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -40,7 +40,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.95';
+const VERSION = '1.2.96';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const BRAND = { version: VERSION, dev: { mail: MAIL } };
 
@@ -4605,7 +4605,8 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
         const sec = document.querySelector('#log-filter-section');
         const wrap = sec && sec.parentElement;
         const root = document.documentElement;
-        const lim = w => Math.round(Math.max(300, Math.min(w, 1000, innerWidth * 0.65, innerWidth - 900)));
+        // таблице оставляем не меньше 560 px: на ноутбуке с масштабом 125% (окно ~1050 px) панель всё равно тянется
+        const lim = w => Math.round(Math.max(260, Math.min(w, 1000, innerWidth * 0.6, innerWidth - 560)));
         if (!root.style.getPropertyValue('--vdl-fw')) {
             const w = Store.get('filterW', 0);
             if (w) root.style.setProperty('--vdl-fw', lim(w) + 'px');
