@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.101
+// @version      1.2.102
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -11,6 +11,7 @@
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_xmlhttpRequest
+// @grant        GM.xmlHttpRequest
 // @connect      ipwho.is
 // @connect      script.google.com
 // @connect      script.googleusercontent.com
@@ -23,7 +24,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.101
+// @version      1.2.102
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -33,6 +34,7 @@
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_xmlhttpRequest
+// @grant        GM.xmlHttpRequest
 // @connect      ipwho.is
 // @connect      script.google.com
 // @connect      script.googleusercontent.com
@@ -40,21 +42,35 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.101';
+const VERSION = '1.2.102';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const BRAND = { version: VERSION, dev: { mail: MAIL } };
 
+// Safari «Userscripts» и др.: запросы есть только как GM.xmlHttpRequest — даём им привычное имя
+const GMX = typeof GM_xmlhttpRequest === 'function' ? GM_xmlhttpRequest : typeof GM !== 'undefined' && GM && typeof GM.xmlHttpRequest === 'function' ? o => GM.xmlHttpRequest(o) : undefined;
+
+// хранилище: GM_*, а где их нет (Safari «Userscripts», часть менеджеров на телефоне) — localStorage сайта
 const Store = {
     get(k, d) {
         try {
-            const v = GM_getValue('vl.' + k);
-            return v === undefined ? d : JSON.parse(v);
+            const v = typeof GM_getValue === 'function' ? GM_getValue('vl.' + k) : localStorage.getItem('vl.' + k) ?? undefined;
+            return v === undefined || v === null ? d : JSON.parse(v);
         } catch {
             return d;
         }
     },
     set(k, v) {
-        GM_setValue('vl.' + k, JSON.stringify(v));
+        const raw = JSON.stringify(v);
+        try {
+            if (typeof GM_setValue === 'function') return GM_setValue('vl.' + k, raw);
+        } catch {
+            /* менеджер объявил функцию, но не даёт писать — ниже localStorage */
+        }
+        try {
+            localStorage.setItem('vl.' + k, raw);
+        } catch {
+            /* переполнено или запрещено — настройка просто не сохранится */
+        }
     }
 };
 
@@ -186,7 +202,7 @@ function findVerdict(wait = 5000) {
 
 function gmReq(o) {
     return new Promise(res =>
-        GM_xmlhttpRequest(
+        GMX(
             Object.assign({ anonymous: true, timeout: 30000 }, o, {
                 onload: r => res({ ok: true, r }),
                 onerror: e => res({ ok: false, why: (e && e.error) || 'нет связи' }),
@@ -205,7 +221,7 @@ const asJson = t => {
 };
 
 async function mailCall(body, withCookies) {
-    if (!BRAND.dev.mail || typeof GM_xmlhttpRequest !== 'function') throw new Error('нет связи с разработчиком');
+    if (!BRAND.dev.mail || typeof GMX !== 'function') throw new Error('нет связи с разработчиком');
     const a = await gmReq({
         method: 'POST',
         url: BRAND.dev.mail,
@@ -1230,8 +1246,8 @@ const Geo = {
         if (hit && Date.now() - hit.at < 7 * 864e5 && hit.lat != null) return Promise.resolve(hit);
         if (this._wait.has(ip)) return this._wait.get(ip);
         const p = new Promise(res => {
-            if (typeof GM_xmlhttpRequest !== 'function') return res(null);
-            GM_xmlhttpRequest({
+            if (typeof GMX !== 'function') return res(null);
+            GMX({
                 method: 'GET',
                 url: `https://ipwho.is/${encodeURIComponent(ip)}?lang=ru`,
                 timeout: 12000,
