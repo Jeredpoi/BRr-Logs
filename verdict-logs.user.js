@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.97
+// @version      1.2.98
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -23,7 +23,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.97
+// @version      1.2.98
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -40,7 +40,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.97';
+const VERSION = '1.2.98';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const BRAND = { version: VERSION, dev: { mail: MAIL } };
 
@@ -93,6 +93,7 @@ const ICONS = {
     download: '<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14"/>',
     eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
     lock: '<rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
+    copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a1.5 1.5 0 00-1.5-1.5H6A1.5 1.5 0 004.5 6v8A1.5 1.5 0 006 15.5h2.5"/>',
     check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
     down: '<path d="M6 9l6 6 6-6"/>',
     pen: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
@@ -370,11 +371,17 @@ const Layer = {
         this._root.innerHTML = `${uiStyles(this._root)}<style>${LOGS_UI_CSS}</style><div class="v-root"><div class="toasts"></div></div>`;
         // отчёты дорисовываются частями (вкладки, «Загрузить ещё») — красим ники после каждой перерисовки
         const el = this._root.querySelector('.v-root');
+        this.fs();
         new MutationObserver(U.debounce(() => paintNicks(el), 120)).observe(el, { childList: true, subtree: true });
         return this._root;
     },
     el() {
         return this.root().querySelector('.v-root');
+    },
+    // размер текста в окнах (настройка): 0 — как есть, каждый шаг +8%
+    fs() {
+        const el = this._root && this._root.querySelector('.v-root');
+        if (el) el.style.setProperty('--vdl-z', String(1 + (Number(Store.get('fs', 0)) || 0) * 0.08));
     },
     add(node) {
         this.el().appendChild(node);
@@ -521,7 +528,7 @@ function guessCat(id, rows) {
 // подозрительное в сообщениях игрока (вкладка «Активность»); упоминания админов — по списку из Store('admList')
 const SUS = [
     { k: 'adm', name: 'с админом', c: '#e5484d' },
-    { k: 'insult', name: 'оскорбления / мат', c: '#e5484d', strict: true, re: /(^|[^а-яё])(ху[йяеёи][а-яё]*|на\s?ху[йя][а-яё]*|по\s?ху[йя][а-яё]*|п[ие]зд[а-яё]*|[её]б[ауеилн][а-яё]*|(за|по|на|от|вы|до|у|про|подъ|отъ|разъ|съ)[её]б(ал|ан|ыв|у|ут|ись|ать|ашь|ёт|ет|нул|нут|ош|ла|ли|ен)[а-яё]*|бл[яэ](дь?|ть|д[а-яё]*)?|бля[а-яё]*|сук[аиуе]|сучк[аиуе]|сучар[а-яё]*|мраз[а-яё]*|урод[а-яё]*|дебил[а-яё]*|долб[ао][её]б[а-яё]*|даун[а-яё]*|чмо[а-яё]*|гандон[а-яё]*|г[оа]ндон[а-яё]*|шлюх[а-яё]*|пид[оа]?р[а-яё]*|педик[а-яё]*|лох[аиуом]?|туп(ой|ая|ые|орыл[а-яё]*)|идиот[а-яё]*|кретин[а-яё]*|ублюд[а-яё]*|выбляд[а-яё]*|дерьм[а-яё]*|говн[а-яё]*|соси|сосать|отсоси[а-яё]*|скотин[а-яё]*|тварь|твари|овощ|ничтожеств[а-яё]*|к[оа]з[её]л[а-яё]*|козлин[а-яё]*|баран(ы|у|а|ом|ина|ов)?|свинь[яиюей]|свинота|мудак[а-яё]*|мудил[а-яё]*|мудозвон[а-яё]*|придур[а-яё]*|(?<!(^|[^а-яё])(в|во|по|на)\s+)дурак[а-яё]*|дура|дуры|дурой|шавк[а-яё]*|петух[а-яё]*|петушар[а-яё]*|чушпан[а-яё]*|чушк[а-яё]*|гнид[а-яё]*|падл[аыуо]|падаль|конч[еи]нн?[а-яё]*|конча|ебанат[а-яё]*|ебанько|хер(ня|ни|ов[а-яё]*|а)?|жоп[а-яё]*|сра(ть|л|ла|ли|ка|ку)|обосра[а-яё]*|засра[а-яё]*|ссыкл?[а-яё]*|ссать|шмар[а-яё]*|курв[а-яё]*|ч[её]рт|черти|чертила|чертяк[а-яё]*|(?<!(шкур[а-яё]*|рог[а-яё]*|мяс[а-яё]*|приманк[а-яё]*(\s+для)?|охот[а-яё]*(\s+на)?)\s+)(олень|оленя|оленем)|бомж[а-яё]*|нищеброд[а-яё]*|нищеб[её]р[а-яё]*|нищий|нищая|(?<!(маск[а-яё]*|злобн[а-яё]*|костюм[а-яё]*|скин[а-яё]*|грим[а-яё]*)\s+)клоун[а-яё]*|днище|отброс[а-яё]*|выродк?[а-яё]*|сволоч[а-яё]*|лошар[а-яё]*|лошок|очкун[а-яё]*|очкошник[а-яё]*|сосунок|соплежуй|гомик[а-яё]*|хач|хачи|хачей|хачик[а-яё]*|чурк[аиуе]|чурками|хохол|хохл[ыауов]|хохлам|жид|жиды|жидов|жидяр[а-яё]*|урюк|чмошник[а-яё]*|быдл[а-яё]*|свин|тупица|тупорыл[а-яё]*|безмозгл[а-яё]*|недоумок|дегенерат[а-яё]*|аутист[а-яё]*|ущербн[а-яё]*)(?![а-яё])|(^|[^а-яё])(шалав[а-яё]*|ни\s?ху[йяеёи][а-яё]*|[ао]ху[еиё][а-яё]*|охер[еи][а-яё]*|хул[иь]|хуле|в[ьъ][её]б[а-яё]*|сосал[а-яё]*|сос[её]шь|[а-яё]{2,}[ао][её]б(ы|а|у|ом|ина|ище)?)(?![а-яё])/gi },
+    { k: 'insult', name: 'оскорбления / мат', c: '#e5484d', strict: true, re: /(^|[^а-яё])(ху[йяеёи][а-яё]*|на\s?ху[йя][а-яё]*|по\s?ху[йя][а-яё]*|п[ие]зд[а-яё]*|[её]б[ауеилн][а-яё]*|(за|по|на|от|вы|до|у|про|подъ|отъ|разъ|съ)[её]б(ал|ан|ыв|у|ут|ись|ать|ашь|ёт|ет|нул|нут|ош|ла|ли|ен)[а-яё]*|бл[яэ](дь?|ть|д[а-яё]*)?|бля[а-яё]*|сук[аиуе]|сучк[аиуе]|сучар[а-яё]*|мраз[а-яё]*|урод[а-яё]*|дебил[а-яё]*|долб[ао][её]б[а-яё]*|даун[а-яё]*|чмо[а-яё]*|гандон[а-яё]*|г[оа]ндон[а-яё]*|шлюх[а-яё]*|пид[оа]?р[а-яё]*|педик[а-яё]*|лох[аиуом]?|туп(ой|ая|ые|орыл[а-яё]*)|идиот[а-яё]*|кретин[а-яё]*|ублюд[а-яё]*|выбляд[а-яё]*|дерьм[а-яё]*|говн[а-яё]*|соси|сосать|отсоси[а-яё]*|скотин[а-яё]*|тварь|твари|овощ|ничтожеств[а-яё]*|к[оа]з[её]л[а-яё]*|козлин[а-яё]*|баран(ы|у|а|ом|ина|ов)?|свинь[яиюей]|свинота|мудак[а-яё]*|мудил[а-яё]*|мудозвон[а-яё]*|придур[а-яё]*|(?<!(^|[^а-яё])(в|во|по|на)\s+)дурак[а-яё]*|дура|дуры|дурой|шавк[а-яё]*|петух[а-яё]*|петушар[а-яё]*|чушпан[а-яё]*|чушк[а-яё]*|гнид[а-яё]*|падл[аыуо]|падаль|конч[еи]нн?[а-яё]*|конча|ебанат[а-яё]*|ебанько|хер(ня|ни|ов[а-яё]*|а)?|жоп[а-яё]*|сра(ть|л|ла|ли|ка|ку)|обосра[а-яё]*|засра[а-яё]*|ссыкл?[а-яё]*|ссать|шмар[а-яё]*|курв[а-яё]*|ч[её]рт|черти|чертила|чертяк[а-яё]*|(?<!(шкур[а-яё]*|рог[а-яё]*|мяс[а-яё]*|приманк[а-яё]*(\s+для)?|охот[а-яё]*(\s+на)?)\s+)(олень|оленя|оленем)|бомж[а-яё]*|нищеброд[а-яё]*|нищеб[её]р[а-яё]*|нищий|нищая|(?<!(маск[а-яё]*|злобн[а-яё]*|костюм[а-яё]*|скин[а-яё]*|грим[а-яё]*)\s+)клоун[а-яё]*|днище|отброс[а-яё]*|выродк?[а-яё]*|сволоч[а-яё]*|лошар[а-яё]*|лошок|очкун[а-яё]*|очкошник[а-яё]*|сосунок|соплежуй|гомик[а-яё]*|хач|хачи|хачей|хачик[а-яё]*|чурк[аиуе]|чурками|хохол|хохл[ыауов]|хохлам|жид|жиды|жидов|жидяр[а-яё]*|урюк|чмошник[а-яё]*|быдл[а-яё]*|свин|тупица|тупорыл[а-яё]*|безмозгл[а-яё]*|недоумок|дегенерат[а-яё]*|аутист[а-яё]*|ущербн[а-яё]*|у[её]б(ок|к[аиуе]|ищ[а-яё]*|ан[а-яё]*|ки|ля)|залуп[а-яё]*|манд(а|ы|у|ой|авошк[а-яё]*)|чмыр[а-яё]*|лошпед[а-яё]*|крыс(а|ы|у|ой|ятин[а-яё]*)|псин[аыуе]|обезьян[аыуе]|н[иі]гг?ер[а-яё]*|нах(ер|рен|уй)?|пох(ер|рен|уй)?|д[иеэ]бил[а-яё]*|аутяр[а-яё]*|даун[её]н[а-яё]*|сосни|соск[аиуе]|ебл[ао][а-яё]*|пидрил[а-яё]*|мразот[а-яё]*|тупорог[а-яё]*|шл[ую]шк[а-яё]*|гей|геи|гейск[а-яё]*)(?![а-яё])|(^|[^а-яё])(шалав[а-яё]*|[хx][\*\.@#%_]+[йяуеёи]?[а-яё]*|п[\*\.@#%]+[зд][а-яё]*|бл[\*\.@#%]+[а-яё]*|[её][\*\.@#%]+[а-яё]{1,}|с[\*\.@#%]+к[аиуе]|ни\s?ху[йяеёи][а-яё]*|[ао]ху[еиё][а-яё]*|охер[еи][а-яё]*|хул[иь]|хуле|в[ьъ][её]б[а-яё]*|сосал[а-яё]*|сос[её]шь|[а-яё]{2,}[ао][её]б(ы|а|у|ом|ина|ище)?)(?![а-яё])/gi },
     { k: 'family', name: 'про родных', c: '#e5484d', strict: true, re: /(тво[юяей]|ваш[ауеи])\s+(мат[ьи]|мамк[а-яё]*|мам[ауые]|бат[яюеи]|отц[ауе]|пап[ауые]|сестр[а-яё]*|семь[юяеи]|родн[а-яё]*|родител[а-яё]*)|(мать|мамку|мамаш[а-яё]*)\s+(тво[юяей]|ваш[ау])|(^|[^а-яё])(мамк[а-яё]*|мамаш[а-яё]*)(?![а-яё])|(^|[^а-яё])(сын|дочь|сынок)\s+(шалав|шлюх|суки|собаки|бляд)[а-яё]*|(^|[^а-яё])(мать|мамк[а-яё]*|мама)\s+(шалав|шлюх|бляд)[а-яё]*|(ебал|ебу|трахал|имел)[а-яё]*\s+(тво[юяей]\s+|ваш[ау]\s+)?(мат[ьи]|мамк[а-яё]*|мам[ауые]|сестр[а-яё]*)/gi },
     { k: 'threat', name: 'угрозы / деанон', c: '#e5484d', strict: true, re: /(^|[^а-яё])(убью|убьём|урою|зарежу|найду\s+тебя|приеду\s+к\s+тебе|вычислю|вычислим|по\s+айпи|по\s+ip|деанон[а-яё]*|сватн[а-яё]*|свата?|ддос[а-яё]*|ddos|взломаю|снесу\s+акк[а-яё]*|солью\s+(акк|данн|номер|адрес)[а-яё]*)(?![а-яё])/gi },
     { k: 'real', name: 'реал / продажа', c: '#e5484d', re: /за\s+реал|реал[а-яёa-z0-9_]*\s+(деньг|руб)|(прода[а-яёa-z0-9_]*|куплю|покупаю|скупаю|скупка|обмен[а-яёa-z0-9_]*)\s+(вирт[а-яё]*|акк?аунт[а-яё]*|акк[аиуе]?(?![а-яё]))|(вирт|акк|аккаунт|донат)\S*\s[^.!?\n]{0,25}(₽|руб|qiwi|киви|сбер|тиньк|юмани|yoomoney|на\s+карт)|(₽|руб\S*|на\s+карт\S*|qiwi|киви|сбер\S*|тиньк\S*|юмани)\s[^.!?\n]{0,30}(вирт\S*|\d+\s*кк(?![а-яё])|акк\S*|аккаунт\S*)|перевод[а-яёa-z0-9_]*\s+на\s+карт|(прода[а-яё]*|куплю|покупаю|выда[а-яё]*)\s+админк[а-яё]*|админк[а-яё]*\s+за\s+\S+|(^|[^а-яё])(очсп|(прода[а-яё]*|куплю|покупаю|скупаю|скупка|обмен[а-яё]*)\s+(ив|игров[а-яё]*\s+валют[а-яё]*)|донат[а-яё]*\s+(дешев|недорог|по\s+скидк|ниже)[а-яё]*|за\s+реальн(ые|ых)|за\s+реальн[а-яё]*\s+(деньг|руб|бабк|лаве)[а-яё]*|прода[а-яё]*\s+(свой\s+|мой\s+)?(акк?аунт[а-яё]*|акк[аиуе]?))(?![а-яё])/gi },
@@ -862,6 +869,17 @@ const LOGS_UI_CSS = `
 .vdl-botrow.is-bot { box-shadow: inset 3px 0 0 #e5484d; padding-left: 10px; }
 .vdl-more-btn { margin-top: 3px; padding: 0; font-size: 11.5px; color: var(--acc2); background: none; cursor: pointer; }
 .vdl-more-btn:hover { text-decoration: underline; }
+.modal .pane { zoom: var(--vdl-z, 1); }
+.vdl-cp { margin-left: 8px; width: 24px; height: 22px; display: inline-grid; place-items: center; vertical-align: middle; border-radius: 6px; color: var(--tx-2, #9aa0ab); background: rgba(255,255,255,.04); border: 1px solid var(--line, rgba(255,255,255,.1)); cursor: pointer; }
+.vdl-cp:hover { color: var(--acc); background: color-mix(in srgb, var(--acc) 14%, transparent); }
+.vdl-ctx { margin: 2px 0; }
+.vdl-ctx .c, .vdl-chat .c { font-size: 12px; line-height: 1.45; color: var(--tx-2, #9aa0ab); opacity: .8; }
+.vdl-ctx .c span, .vdl-chat .c span { margin-right: 6px; font-variant-numeric: tabular-nums; opacity: .7; }
+.vdl-chat { margin: 6px 0 2px; padding: 6px 8px; border-radius: 8px; background: rgba(255,255,255,.03); border: 1px solid var(--line, rgba(255,255,255,.08)); }
+.vdl-chat .c b { color: #6cb6ff; font-weight: 600; }
+.vdl-chat .c.me { opacity: 1; color: #fff; background: color-mix(in srgb, var(--c, #e5484d) 14%, transparent); border-radius: 5px; padding: 0 4px; }
+.vdl-ctx-btn { margin-left: auto; padding: 0 8px; height: 20px; font-size: 11px; border-radius: 6px; color: var(--acc2); background: rgba(255,255,255,.04); border: 1px solid var(--line, rgba(255,255,255,.1)); cursor: pointer; }
+.vdl-ctx-btn:hover { background: color-mix(in srgb, var(--acc) 15%, transparent); }
 .vdl-bar .nm.guess { display: flex; align-items: center; gap: 4px; font-style: italic; color: var(--tx-3); }
 .vdl-bar .nm .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vdl-ren { flex: none; }
@@ -2200,6 +2218,7 @@ const Panel = {
             })();
             o.querySelectorAll('[data-a="inmore"]').forEach(im => (im.onclick = () => this.player(sel, nick0, id, Object.assign({}, inMore, { all: !!im.dataset.all }))));
             o.querySelector('[data-a="copy"]').onclick = () => this.copy();
+            this.secCopy(o);
         });
     },
 
@@ -2367,6 +2386,8 @@ const Panel = {
         if (d._sus && d._sus.key === key) return d._sus;
         let msgs = 0;
         const list = [];
+        // сообщения игрока по времени — для контекста вокруг найденного
+        const msgRows = [];
         // свои ники (по ID мог менять) — не собеседники
         const mine = new Set(d.rows.map(r => String(r.player_name || '').toLowerCase()).filter(Boolean));
         if (self) mine.add(String(self).toLowerCase());
@@ -2387,6 +2408,7 @@ const Panel = {
             const msg = (MSG_CAT.test(cn) || MSG_TXT.test(text)) && !/Тип:\s*[^.]{1,30}\.\s*Причина:/i.test(text);
             if (msg && !admCat) {
                 msgs++;
+                msgRows.push({ r, t: new Date(r.time).getTime() || 0, c: String(r.category_id), text });
                 withOf(text, r).forEach(n => {
                     const g = talk.get(n) || { k: n, n: 0, last: 0 };
                     g.n++;
@@ -2398,6 +2420,16 @@ const Panel = {
             // ник админа из списка — в любой записи (спек, наказания, передачи, трейды);
             // в админ-чатах из фраз — только то, что нельзя и администрации: оскорбления, родные, угрозы
             const hits = susHits(text, adm).filter(h => h.k === 'adm' || ANY.has(h.k) || (msg && (!admCat || STRICT.has(h.k))));
+            // мат латиницей («cyka», «xyй»): те же слова после замены латинских двойников (длина не меняется)
+            if (msg && /[acepoxykm]/i.test(text) && !/использовал\s+подмену\s+символов/i.test(text)) {
+                const lat = deLat(text);
+                if (lat !== text) {
+                    const seen = new Set(hits.map(h => h.a));
+                    susHits(lat, null)
+                        .filter(h => STRICT.has(h.k) && !seen.has(h.a))
+                        .forEach(h => hits.push(h));
+                }
+            }
             // подмена символов: сама запись не нарушение, помечаем только если спрятанный текст подозрительный
             const bm = msg && /использовал\s+подмену\s+символов/i.test(text) ? /Текст:\s*/i.exec(text) : null;
             if (bm) {
@@ -2414,7 +2446,8 @@ const Panel = {
             if (hits.length) list.push({ r, text, hits, kinds: [...new Set(hits.map(h => h.k))], with: msg ? withOf(text, r) : [] });
         });
         list.sort((a, b) => new Date(b.r.time) - new Date(a.r.time));
-        return (d._sus = { key, msgs, list, talk: [...talk.values()].sort((a, b) => b.n - a.n || b.last - a.last), admN: admList().length, off: (d._sus && d._sus.off) || new Set() });
+        msgRows.sort((a, b) => a.t - b.t);
+        return (d._sus = { key, msgs, list, msgRows, talk: [...talk.values()].sort((a, b) => b.n - a.n || b.last - a.last), admN: admList().length, off: (d._sus && d._sus.off) || new Set() });
     },
     susHtml(d) {
         const S = this.susScan(d);
@@ -2422,6 +2455,7 @@ const Panel = {
         const kinds = SUS.filter(x => cnt(x.k));
         const shown = S.list.filter(x => x.kinds.some(k => !S.off.has(k)));
         this.report.sus = S.list.length;
+        this.report.susList = S.list;
         // цвет строки — по самому серьёзному найденному (порядок в SUS)
         const top = x => SUS.find(y => x.kinds.includes(y.k));
         const adm = new Set(admList().map(n => n.toLowerCase()));
@@ -2439,12 +2473,56 @@ const Panel = {
           ${kinds.length > 1 ? `<div class="chips">${kinds.map(x => `<span class="vdl-tag${S.off.has(x.k) ? ' off' : ''}" style="--c:${x.c}" data-sk="${x.k}">${x.name} · ${cnt(x.k)}</span>`).join('')}</div>` : ''}
           ${shown
               .slice(0, S.lim || 100)
-              .map(x => `<div class="vdl-sus-r" style="--c:${top(x).c}"><div class="m"><span>${fmtDate(x.r.time)}</span><span>${U.esc(catName(x.r))}</span>${x.with.length ? `<span style="color:#6cb6ff">с ${x.with.slice(0, 3).map(n => U.esc(n)).join(', ')}</span>` : ''}${kinds.length === 1 ? '' : `<span style="color:${top(x).c}">${top(x).name}</span>`}</div><div class="vdl-desc">${susMark(x.text, x.hits)}</div></div>`)
-              .join('')}${shown.length > (S.lim || 100) ? `<div class="sub" style="padding:6px 2px">Показаны ${S.lim || 100} из ${shown.length} <button class="vdl-more-btn" data-a="susmore">ещё ${Math.min(200, shown.length - (S.lim || 100))}</button><button class="vdl-more-btn" data-a="susall">все</button></div>` : ''}
+              .map((x, i) => {
+                  const cx = this.susCtx(S, x);
+                  return `<div class="vdl-sus-r" style="--c:${top(x).c}"><div class="m"><span>${fmtDate(x.r.time)}</span><span>${U.esc(catName(x.r))}</span>${x.with.length ? `<span style="color:#6cb6ff">с ${x.with.slice(0, 3).map(n => U.esc(n)).join(', ')}</span>` : ''}${kinds.length === 1 ? '' : `<span style="color:${top(x).c}">${top(x).name}</span>`}${cx.msg ? `<button class="vdl-ctx-btn" data-ctx="${i}">чат вокруг</button>` : ''}</div>${cx.before}<div class="vdl-desc">${susMark(x.text, x.hits)}</div>${cx.after}<div data-l="ctx${i}" hidden></div></div>`;
+              })
+              .join('')}${shown.length > (S.lim || 100) ? `<div class="vdl-btns" style="padding:8px 0 2px;justify-content:flex-start"><button class="btn" data-a="susmore" style="height:28px">${icon('download', 13)}Показать ещё ${Math.min(200, shown.length - (S.lim || 100))}</button><button class="btn" data-a="susall" style="height:28px">Показать все (${shown.length})</button><span class="sub" style="align-self:center">показано ${S.lim || 100} из ${shown.length}</span></div>` : ''}
         </div>`;
+    },
+    // соседние сообщения игрока в том же чате (до 2 до и 1 после, в пределах 3 минут)
+    susCtx(S, x) {
+        const all = S.msgRows || [];
+        const i = all.findIndex(m => m.r === x.r);
+        if (i < 0) return { before: '', after: '', msg: false };
+        const near = (from, step, n) => {
+            const out = [];
+            for (let j = from; j >= 0 && j < all.length && out.length < n; j += step) {
+                const m = all[j];
+                if (Math.abs(m.t - all[i].t) > 180e3) break;
+                if (m.c === all[i].c) out.push(m);
+            }
+            return out;
+        };
+        const line = m => `<div class="c"><span>${fmtDate(m.r.time).split(' ').pop()}</span> ${U.esc(m.text.slice(0, 220))}</div>`;
+        const b = near(i - 1, -1, 2).reverse(),
+            a = near(i + 1, 1, 1);
+        return { before: b.length ? `<div class="vdl-ctx">${b.map(line).join('')}</div>` : '', after: a.length ? `<div class="vdl-ctx">${a.map(line).join('')}</div>` : '', msg: true };
+    },
+    // весь чат вокруг сообщения: все игроки в той же категории, ±2 минуты
+    async susChat(holder, x) {
+        if (!holder.hidden) return (holder.hidden = true);
+        holder.hidden = false;
+        if (holder._done) return;
+        holder.innerHTML = '<div class="sub" style="padding:4px 0">Загружаю чат…</div>';
+        const t = new Date(x.r.time).getTime();
+        try {
+            const rows = await Api.all({ category_id__exact: x.r.category_id, time__gte: new Date(t - 120e3).toISOString(), time__lte: new Date(t + 120e3).toISOString() }, 1);
+            rows.sort((a, b) => new Date(a.time) - new Date(b.time));
+            holder._done = true;
+            holder.innerHTML = rows.length
+                ? `<div class="vdl-chat">${rows
+                      .map(r => `<div class="c${r === x.r || (r.time === x.r.time && r.transaction_desc === x.r.transaction_desc) ? ' me' : ''}"><span>${fmtDate(r.time).split(' ').pop()}</span><b>${U.esc(r.player_name || '')}</b> ${U.esc(String(r.transaction_desc || '').slice(0, 300))}</div>`)
+                      .join('')}</div>`
+                : '<div class="sub" style="padding:4px 0">Других сообщений рядом нет</div>';
+        } catch (e) {
+            holder.innerHTML = '<div class="sub" style="padding:4px 0">Не удалось загрузить</div>';
+        }
     },
     susWire(box, d) {
         const S = d._sus;
+        const shown = S.list.filter(x => x.kinds.some(k => !S.off.has(k)));
+        box.querySelectorAll('[data-ctx]').forEach(b => (b.onclick = () => this.susChat(box.querySelector(`[data-l="ctx${b.dataset.ctx}"]`), shown[Number(b.dataset.ctx)])));
         const redraw = () => this.renderCats(box, d);
         box.querySelectorAll('[data-nick]').forEach(t => (t.onclick = () => this.open('nick', t.dataset.nick)));
         const ta = box.querySelector('[data-a="talkall"]');
@@ -2965,6 +3043,7 @@ const Panel = {
             if (!nicks.length) l.innerHTML = '<div class="vdl-row"><div class="main sub">С этого IP за период никто не заходил</div></div>';
             nicks.forEach(g => l.appendChild(this.nickRow(g)));
             o.querySelector('[data-a="copy"]').onclick = () => this.copy();
+            this.secCopy(o);
         }, into);
     },
 
@@ -3068,6 +3147,45 @@ const Panel = {
         others.forEach(g => box.appendChild(this.nickRow(g)));
     },
 
+    // кнопка «скопировать» у каждого раздела отчёта: текст раздела строками, без кнопок и служебного
+    secCopy(o) {
+        o.querySelectorAll('[data-tab] .sec > h4').forEach(h => {
+            if (h.querySelector('.vdl-cp')) return;
+            const b = U.h(`<button class="vdl-cp" title="Скопировать этот раздел">${icon('copy', 13)}</button>`);
+            b.onclick = () => {
+                const sec = h.closest('.sec');
+                const txt = this.secText(sec);
+                navigator.clipboard.writeText(txt).then(
+                    () => toast('Раздел скопирован'),
+                    () => toast('Не удалось скопировать', 'err')
+                );
+            };
+            h.appendChild(b);
+        });
+    },
+    secText(sec) {
+        const T = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
+        const r = this.report || {};
+        const L = [`${r.nick ? 'Игрок ' + r.nick + ' — ' : ''}${T(sec.querySelector('h4'))}`];
+        const vis = el => !el.closest('[hidden]') && !el.closest('.vdl-dd-pop');
+        sec.querySelectorAll('.vdl-sus-h h4, .vdl-sus-r, .vdl-row, .vdl-bar').forEach(el => {
+            if (!vis(el)) return;
+            if (el.matches('.vdl-sus-h h4')) return L.push('', T(el) + ':');
+            if (el.matches('.vdl-bar')) return L.push(`• ${T(el.querySelector('.nm'))}: ${T(el.querySelector('.n'))}`);
+            if (el.matches('.vdl-sus-r')) {
+                const meta = [...el.querySelectorAll('.m > span')].map(T).filter(Boolean).join(' · ');
+                el.querySelectorAll(':scope > .vdl-ctx .c').forEach(c => c.compareDocumentPosition(el.querySelector('.vdl-desc')) & 4 && L.push('    ' + T(c)));
+                L.push(`• ${meta}: ${T(el.querySelector('.vdl-desc'))}`);
+                el.querySelectorAll(':scope > .vdl-ctx .c').forEach(c => c.compareDocumentPosition(el.querySelector('.vdl-desc')) & 2 && L.push('    ' + T(c)));
+                return;
+            }
+            if (el.closest('.vdl-sus-r')) return;
+            const ttl = T(el.querySelector('.ttl')) || T(el.querySelector('.main'));
+            const sub = T(el.querySelector('.sub'));
+            L.push(`• ${ttl}${sub && sub !== ttl ? ' — ' + sub : ''}`);
+        });
+        return L.join('\n');
+    },
     copy() {
         const r = this.report;
         if (!r) return;
@@ -3084,12 +3202,19 @@ const Panel = {
             if (r.ac != null) L.push(`Античит: ${r.ac ? `${r.ac} ${plural(r.ac, 'срабатывание', 'срабатывания', 'срабатываний')}` : 'не срабатывал'}`);
             if (r.pun) L.push(`Наказания: ${r.pun.length ? r.pun.join('; ') : 'нет'}`);
             if (r.links && r.links.length) L.push('Связанные аккаунты: ' + r.links.join('; '));
+            if (r.ips.length) L.push('', 'IP-адреса:');
             r.ips.slice(0, 15).forEach(g =>
                 L.push(`• ${g.k} — ${g.n} вх., ${fmtDate(g.first)}–${fmtDate(g.last)}${g.geo ? ` · ${[g.geo.country, g.geo.city, g.geo.isp].filter(Boolean).join(', ')}${g.geo.host ? ' (хостинг/VPN?)' : ''}` : ''}${g.km != null ? ` · ≈${g.km} км от основного` : ''}`)
             );
             if (r.related.size) {
-                L.push('Другие аккаунты:');
+                L.push('', 'Другие аккаунты:');
                 r.related.forEach((list, k) => list.length && L.push(`• ${k}: ${list.join(', ')}`));
+            }
+            const susL = (r.susList || []).filter(x => x.kinds.some(k => !ANY.has(k)));
+            if (susL.length) {
+                L.push('', `Подозрительные сообщения (${susL.length}):`);
+                susL.slice(0, 80).forEach(x => L.push(`• ${fmtDate(x.r.time)} · ${catName(x.r)} · ${x.kinds.map(k => (SUS.find(y => y.k === k) || {}).name).filter(Boolean).join(', ')}: ${x.text.replace(/\s+/g, ' ').slice(0, 300)}`));
+                if (susL.length > 80) L.push(`… и ещё ${susL.length - 80}`);
             }
         } else if (r.kind === 'ip') {
             L.push(`IP ${r.ip} — за ${Period.label(r.days)} (сервер ${Api.server()})${r.geo ? ` · ${[r.geo.country, r.geo.city].filter(Boolean).join(', ')} · ${r.geo.isp}` : ''}`);
@@ -5536,6 +5661,61 @@ const BotView = {
     }
 };
 
+// свой ползунок прокрутки страницы: шире стандартного, тянется зажатой ЛКМ, клик по полосе — переход туда
+const Rail = {
+    start() {
+        if (this.el) return;
+        const el = (this.el = document.createElement('div'));
+        el.className = 'vdl-rail';
+        el.innerHTML = '<b></b>';
+        document.body.appendChild(el);
+        document.documentElement.classList.add('vdl-rail-on');
+        const th = el.querySelector('b');
+        const D = document.documentElement;
+        const sync = () => {
+            const h = innerHeight,
+                H = D.scrollHeight;
+            el.hidden = H <= h + 2;
+            if (el.hidden) return;
+            const tH = Math.max(48, (h * h) / H);
+            th.style.height = tH + 'px';
+            th.style.top = ((h - tH) * scrollY) / (H - h) + 'px';
+        };
+        let raf = 0;
+        const later = () => raf || (raf = requestAnimationFrame(() => ((raf = 0), sync())));
+        addEventListener('scroll', later, { passive: true });
+        addEventListener('resize', later);
+        new ResizeObserver(later).observe(document.body);
+        // перетаскивание: страница идёт за мышью
+        el.addEventListener('pointerdown', e => {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            const h = innerHeight,
+                H = D.scrollHeight,
+                tH = th.offsetHeight;
+            const k = (H - h) / Math.max(1, h - tH);
+            if (e.target !== th) scrollTo(0, ((e.clientY - tH / 2) * (H - h)) / Math.max(1, h - tH));
+            const y0 = e.clientY,
+                s0 = scrollY;
+            el.classList.add('drag');
+            el.setPointerCapture(e.pointerId);
+            const mv = ev => scrollTo(0, s0 + (ev.clientY - y0) * k);
+            const up = () => {
+                el.classList.remove('drag');
+                el.removeEventListener('pointermove', mv);
+                el.removeEventListener('pointerup', up);
+                el.removeEventListener('pointercancel', up);
+            };
+            el.addEventListener('pointermove', mv);
+            el.addEventListener('pointerup', up);
+            el.addEventListener('pointercancel', up);
+        });
+        // колесо над ползунком тоже листает страницу
+        el.addEventListener('wheel', e => scrollBy(0, e.deltaY), { passive: true });
+        sync();
+    }
+};
+
 const LogsPage = {
     // настройки подсветки: тип → вкл и базовый цвет. По умолчанию только IP
     DEF: { ip: { on: true, col: '#3aa0ff' }, nick: { on: true, col: '#2fbf71' }, dev: { on: false, col: '#a970ff' }, money: true },
@@ -5623,6 +5803,20 @@ tr.vdl-done { opacity: .45; }
 .vdl-dates button:hover { background: ${acc}; }
 .vdl-split { flex: 0 0 10px; align-self: flex-start; position: sticky; top: 44px; height: calc(100vh - 44px); margin: 0 -6px 0 2px; cursor: col-resize; z-index: 5; touch-action: none; }
 .vdl-split[hidden] { display: none; }
+/* шапка таблицы — поверх ников и значков строк при прокрутке */
+#log-table thead, #log-table thead th { z-index: 6 !important; }
+#log-table tbody td { position: relative; z-index: 0; }
+.vdl-nav { display: inline-flex; gap: 4px; margin-right: 6px; vertical-align: middle; }
+.vdl-nav button { height: 22px; min-width: 24px; padding: 0 7px; border-radius: 7px; border: 1px solid color-mix(in srgb, ${acc} 45%, transparent); background: color-mix(in srgb, ${acc} 18%, rgba(10,11,15,.8)); color: #fff; font: 700 11.5px/1 Inter, "Segoe UI", system-ui, sans-serif; cursor: pointer; white-space: nowrap; }
+.vdl-nav button:hover { background: ${acc}; color: ${accTx}; }
+/* свой ползунок прокрутки: широкий, тянется мышью */
+html.vdl-rail-on { scrollbar-width: none !important; }
+html.vdl-rail-on::-webkit-scrollbar { width: 0 !important; height: 0 !important; }
+.vdl-rail { position: fixed; top: 0; right: 0; bottom: 0; width: 16px; z-index: 2147482000; background: rgba(0,0,0,.18); touch-action: none; }
+.vdl-rail[hidden] { display: none; }
+.vdl-rail b { position: absolute; right: 2px; width: 12px; min-height: 48px; border-radius: 8px; background: color-mix(in srgb, ${acc} 70%, transparent); box-shadow: 0 0 0 1px rgba(0,0,0,.35); cursor: grab; transition: width .12s, background .12s; }
+.vdl-rail:hover b, .vdl-rail.drag b { width: 14px; right: 1px; background: ${acc}; }
+.vdl-rail.drag b { cursor: grabbing; }
 .vdl-split::after { content: ""; position: absolute; left: 4px; top: 50%; width: 3px; height: 54px; margin-top: -27px; border-radius: 3px; background: rgba(255,255,255,.22); transition: background .12s, height .12s; }
 .vdl-split:hover::after, .vdl-split.drag::after { background: ${acc}; height: 90px; margin-top: -45px; }
 .vdl-split.drag { cursor: col-resize; }
@@ -5682,6 +5876,7 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
 `;
         document.head.appendChild(st);
         this.st = st;
+        Rail.start();
         try {
             performance.setResourceTimingBufferSize(3000);
             // полный буфер перестаёт записывать запросы сайта — тогда обучение категориям встало бы
@@ -5696,6 +5891,7 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
             mo.disconnect();
             try {
                 this.placeHead();
+                this.navBtns();
                 this.decorate();
                 this.selects();
                 this.waitBox();
@@ -5849,6 +6045,8 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
         // открытые окна и их загрузки
         Layer.closeModals(true);
         if (this.head) this.head.remove();
+        document.querySelectorAll('.vdl-nav').forEach(x => x.remove());
+        if (Rail.el) Rail.el.remove(), (Rail.el = null), document.documentElement.classList.remove('vdl-rail-on');
         document.querySelectorAll('.vdl-wait, .vdl-wait-t').forEach(x => x.classList.remove('vdl-wait', 'vdl-wait-t'));
         if (this.st) this.st.remove();
         document.querySelectorAll('.vdl-dl').forEach(x => x.remove());
@@ -6188,6 +6386,7 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
               ${row('nick', 'Повтор ников')}
               ${row('dev', 'Повтор устройств (APPMDID)')}
               <div class="vdl-mrow"><input type="checkbox" data-money ${c.money ? 'checked' : ''} style="width:18px;height:18px"><span class="nm">Деньги с разделителями (1 000 000)</span></div>
+              <div class="vdl-mrow"><span class="nm">Размер текста в окнах</span><select class="inp" data-fs style="width:auto">${['Обычный', '+1', '+2', '+3'].map((t, i) => `<option value="${i}" ${Number(Store.get('fs', 0)) === i ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
               <div class="muted" style="font-size:12px;margin-top:10px">Разные значения внутри одного вида — оттенками выбранного цвета. Считается только то, что уже прогружено на странице.</div>
             </div></div></div>`)
         );
@@ -6198,14 +6397,41 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
             });
             n.money = scrim.querySelector('[data-money]').checked;
             Store.set('mark', n);
+            Store.set('fs', Number(scrim.querySelector('[data-fs]').value) || 0);
+            Layer.fs();
             this.decorate();
         };
-        scrim.querySelectorAll('input').forEach(i => i.addEventListener('change', save));
+        scrim.querySelectorAll('input, select').forEach(i => i.addEventListener('change', save));
         const close = () => scrim.remove();
         scrim.querySelector('[data-a="x"]').onclick = close;
         scrim.addEventListener('mousedown', e => e.target === scrim && close());
     },
 
+    // в шапке таблицы, слева от «Время (МСК)»: «в самый низ» и «Вперёд» (кнопка сайта внизу страницы)
+    navBtns() {
+        const th = document.querySelector('#log-table thead th');
+        if (!th) return;
+        const next = [...document.querySelectorAll('button, a')].find(b => /^\s*вперед\s*>*\s*$/i.test(b.textContent.replace(/ё/g, 'е')) && !b.closest('.vdl-nav'));
+        let nav = th.querySelector('.vdl-nav');
+        const want = next ? 2 : 1;
+        if (nav && nav.childElementCount === want) return;
+        if (nav) nav.remove();
+        nav = document.createElement('span');
+        nav.className = 'vdl-nav';
+        nav.innerHTML = `<button type="button" data-a="down" title="В самый низ">⤓</button>${next ? '<button type="button" data-a="next" title="Следующая страница">Вперёд ›</button>' : ''}`;
+        nav.querySelector('[data-a="down"]').onclick = e => {
+            e.stopPropagation();
+            scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' });
+        };
+        const nb = nav.querySelector('[data-a="next"]');
+        if (nb)
+            nb.onclick = e => {
+                e.stopPropagation();
+                const b = [...document.querySelectorAll('button, a')].find(x => /^\s*вперед\s*>*\s*$/i.test(x.textContent.replace(/ё/g, 'е')) && !x.closest('.vdl-nav'));
+                if (b) b.click();
+            };
+        th.prepend(nav);
+    },
     placeHead() {
         const head = this.head;
         if (!head) return;
