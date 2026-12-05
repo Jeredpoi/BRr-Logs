@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.99
+// @version      1.2.100
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -23,7 +23,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.99
+// @version      1.2.100
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -40,7 +40,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.99';
+const VERSION = '1.2.100';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const BRAND = { version: VERSION, dev: { mail: MAIL } };
 
@@ -5713,13 +5713,24 @@ const Rail = {
                 H = D.scrollHeight,
                 tH = th.offsetHeight;
             const k = (H - h) / Math.max(1, h - tH);
-            if (e.target !== th) scrollTo(0, ((e.clientY - tH / 2) * (H - h)) / Math.max(1, h - tH));
+            // сайт включает плавную прокрутку (scroll-behavior: smooth) — при перетаскивании страница должна идти сразу за мышью, без догоняющей анимации (в Edge особенно заметно)
+            const sb = D.style.scrollBehavior;
+            D.style.scrollBehavior = 'auto';
+            const go = y => scrollTo({ top: y, behavior: 'instant' });
+            if (e.target !== th) go(((e.clientY - tH / 2) * (H - h)) / Math.max(1, h - tH));
             const y0 = e.clientY,
                 s0 = scrollY;
             el.classList.add('drag');
             el.setPointerCapture(e.pointerId);
-            const mv = ev => scrollTo(0, s0 + (ev.clientY - y0) * k);
+            let raf2 = 0,
+                ly = 0;
+            // одна прокрутка на кадр: частые события мыши не забивают отрисовку
+            const mv = ev => {
+                ly = ev.clientY;
+                raf2 = raf2 || requestAnimationFrame(() => ((raf2 = 0), go(s0 + (ly - y0) * k)));
+            };
             const up = () => {
+                D.style.scrollBehavior = sb;
                 el.classList.remove('drag');
                 el.removeEventListener('pointermove', mv);
                 el.removeEventListener('pointerup', up);
@@ -5729,8 +5740,7 @@ const Rail = {
             el.addEventListener('pointerup', up);
             el.addEventListener('pointercancel', up);
         });
-        // колесо над ползунком тоже листает страницу
-        el.addEventListener('wheel', e => scrollBy(0, e.deltaY), { passive: true });
+        // колесо над ползунком браузер и так передаёт странице — своё не добавляем (в Edge выходила двойная прокрутка рывками)
         sync();
     }
 };
