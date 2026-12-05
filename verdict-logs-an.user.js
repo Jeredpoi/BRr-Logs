@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.98
+// @version      1.2.99
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды) и подсчёт админ-действий за период, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -23,7 +23,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.98
+// @version      1.2.99
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды) и подсчёт админ-действий за период, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -40,7 +40,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.98';
+const VERSION = '1.2.99';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const BRAND = { version: VERSION, dev: { mail: MAIL } };
 
@@ -342,8 +342,8 @@ const Notify = {
     done(scrim, title, body) {
         const watching = !document.hidden && scrim && scrim.isConnected && !scrim.hidden;
         if (watching) return;
-        this.chime();
-        if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+        if (Store.get('ntfSound', true)) this.chime();
+        if (Store.get('ntfPush', true) && document.hidden && 'Notification' in window && Notification.permission === 'granted') {
             try {
                 const n = new Notification(title, { body, tag: 'vdl-done', silent: true });
                 n.onclick = () => {
@@ -2382,7 +2382,8 @@ const Panel = {
     susScan(d) {
         const self = this.report && this.report.nick;
         const adm = admRe(self);
-        const key = d.rows.length + '|' + admList().join(',');
+        const sOff = new Set(Store.get('susOff', []));
+        const key = d.rows.length + '|' + admList().join(',') + '|' + [...sOff].join(',');
         if (d._sus && d._sus.key === key) return d._sus;
         let msgs = 0;
         const list = [];
@@ -2443,6 +2444,7 @@ const Panel = {
                         .forEach(h => hits.push({ k: 'bypass', a: h.a + off, b: h.b + off }));
                 }
             }
+            if (sOff.size) for (let i = hits.length; i--; ) if (sOff.has(hits[i].k)) hits.splice(i, 1);
             if (hits.length) list.push({ r, text, hits, kinds: [...new Set(hits.map(h => h.k))], with: msg ? withOf(text, r) : [] });
         });
         list.sort((a, b) => new Date(b.r.time) - new Date(a.r.time));
@@ -4336,6 +4338,13 @@ const AdminView = {
 
 // свой ползунок прокрутки страницы: шире стандартного, тянется зажатой ЛКМ, клик по полосе — переход туда
 const Rail = {
+    // выключили в «Настройках»: полоса скрыта, обычная прокрутка браузера
+    set(on) {
+        this.paused = !on;
+        if (!this.el) return on && this.start();
+        document.documentElement.classList.toggle('vdl-rail-on', on);
+        dispatchEvent(new Event('resize'));
+    },
     start() {
         if (this.el) return;
         const el = (this.el = document.createElement('div'));
@@ -4348,7 +4357,7 @@ const Rail = {
         const sync = () => {
             const h = innerHeight,
                 H = D.scrollHeight;
-            el.hidden = H <= h + 2;
+            el.hidden = Rail.paused || H <= h + 2;
             if (el.hidden) return;
             const tH = Math.max(48, (h * h) / H);
             th.style.height = tH + 'px';
@@ -4389,6 +4398,191 @@ const Rail = {
     }
 };
 
+// общее окно «Настройки» (шестерёнка в шапке): вкладки, всё сохраняется сразу при изменении
+const SettingsUI = {
+    tabs() {
+        return [
+            ['view', 'Вид'],
+            ['mark', 'Подсветка'],
+            HAS.adm && ['adm', 'Админ-действия'],
+            HAS.bot && typeof BotView !== 'undefined' && ['bot', 'Боты'],
+            HAS.an && ['sus', 'Подозрительное'],
+            ['jr', 'Журнал']
+        ].filter(Boolean);
+    },
+    chk(attr, label, on, extra = '') {
+        return `<label class="vdl-mrow" style="cursor:pointer"><input type="checkbox" ${attr} ${on ? 'checked' : ''} style="width:18px;height:18px"><span class="nm">${label}</span>${extra}</label>`;
+    },
+    open() {
+        Layer.closeModals();
+        const tabs = this.tabs();
+        let cur = Store.get('cfgTab', 'view');
+        if (!tabs.some(t => t[0] === cur)) cur = tabs[0][0];
+        const scrim = Layer.add(
+            U.h(`<div class="scrim"><div class="modal sm">
+            <div class="m-head"><span class="vic" style="--c:var(--acc);width:34px;height:34px;border-radius:10px">${icon('spark', 16)}</span>
+              <div><div class="m-title">Настройки</div></div>
+              <span style="flex:1"></span><button class="icon-btn" data-a="x">${icon('x')}</button></div>
+            <div class="pane">
+              <div class="seg vdl-tabs" data-g="cfgtab" style="display:flex;flex-wrap:wrap;margin-bottom:10px">${tabs.map(t => `<button data-v="${t[0]}">${t[1]}</button>`).join('')}</div>
+              <div data-body></div>
+            </div></div></div>`)
+        );
+        const body = scrim.querySelector('[data-body]');
+        const show = k => {
+            cur = k;
+            Store.set('cfgTab', k);
+            scrim.querySelectorAll('[data-g="cfgtab"] button').forEach(b => b.classList.toggle('on', b.dataset.v === k));
+            body.innerHTML = this[k]();
+            this[k + 'Bind'](body, () => show(k));
+        };
+        scrim.querySelectorAll('[data-g="cfgtab"] button').forEach(b => (b.onclick = () => show(b.dataset.v)));
+        const close = () => scrim.remove();
+        scrim.querySelector('[data-a="x"]').onclick = close;
+        scrim.addEventListener('mousedown', e => e.target === scrim && close());
+        show(cur);
+        return scrim;
+    },
+    // ---- Вид
+    view() {
+        const c = LogsPage.cfg();
+        return `<div class="card">
+          <div class="vdl-mrow"><span class="nm">Размер текста в окнах</span><select class="inp" data-fs style="width:auto">${['Обычный', '+1', '+2', '+3'].map((t, i) => `<option value="${i}" ${Number(Store.get('fs', 0)) === i ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+          ${this.chk('data-money', 'Деньги с разделителями (1 000 000)', c.money)}
+          ${this.chk('data-rail', 'Большая полоса прокрутки', Store.get('rail', true))}
+          ${this.chk('data-nav', 'Кнопки ⤓ / Вперёд в шапке таблицы', Store.get('navBtns', true))}
+        </div>`;
+    },
+    viewBind(root) {
+        root.querySelector('[data-fs]').onchange = e => {
+            Store.set('fs', Number(e.target.value) || 0);
+            Layer.fs();
+        };
+        root.querySelector('[data-money]').onchange = e => {
+            Store.set('mark', Object.assign({}, LogsPage.cfg(), { money: e.target.checked }));
+            LogsPage.decorate();
+        };
+        root.querySelector('[data-rail]').onchange = e => {
+            Store.set('rail', e.target.checked);
+            Rail.set(e.target.checked);
+        };
+        root.querySelector('[data-nav]').onchange = e => {
+            Store.set('navBtns', e.target.checked);
+            LogsPage.navBtns();
+        };
+    },
+    // ---- Подсветка
+    mark() {
+        const c = LogsPage.cfg();
+        const row = (k, name) => `<div class="vdl-mrow"><input type="checkbox" data-k="${k}" ${c[k].on ? 'checked' : ''} style="width:18px;height:18px"><span class="nm">${name}</span><input type="color" data-col="${k}" value="${c[k].col}"></div>`;
+        return `<div class="card">${row('ip', 'Повтор IP-адресов')}${row('nick', 'Повтор ников')}${row('dev', 'Повтор устройств (APPMDID)')}</div>`;
+    },
+    markBind(root) {
+        root.querySelectorAll('input').forEach(i =>
+            i.addEventListener('change', () => {
+                const n = Object.assign({}, LogsPage.cfg());
+                ['ip', 'nick', 'dev'].forEach(k => (n[k] = { on: root.querySelector(`[data-k="${k}"]`).checked, col: root.querySelector(`[data-col="${k}"]`).value }));
+                Store.set('mark', n);
+                LogsPage.decorate();
+            })
+        );
+    },
+    // ---- Админ-действия: тот же Store('adminOff'), что и зачёркивание строк в отчёте
+    adm() {
+        const off = AdminView.off();
+        return `<div class="card">${COUNT_TYPES.map(t => this.chk(`data-t="${t.k}"`, U.esc(t.name), !off.types.has(t.k))).join('')}</div>
+          <div class="btns" style="margin-top:10px">${off.types.size ? '<button class="btn" data-a="all">Все</button>' : ''}${off.types.size || off.cats.size ? '<button class="btn" data-a="reset">Сбросить</button>' : ''}<span style="flex:1"></span><button class="btn" data-a="cats">Категории…</button></div>`;
+    },
+    admBind(root, again) {
+        // открытый отчёт перерисовываем, чтобы число сразу совпало с галочками
+        const sync = () => {
+            try {
+                const o = AdminView.scrim && AdminView.scrim.querySelector('.vdl-out');
+                if (o && AdminView.last && o.childElementCount) AdminView.render(o, AdminView.last);
+            } catch {
+                /* отчёт обновится при следующем открытии */
+            }
+        };
+        root.querySelectorAll('[data-t]').forEach(i =>
+            i.addEventListener('change', () => {
+                const o = AdminView.off();
+                i.checked ? o.types.delete(i.dataset.t) : o.types.add(i.dataset.t);
+                Store.set('adminOff', { cats: [...o.cats], types: [...o.types] });
+                sync();
+                again();
+            })
+        );
+        const all = root.querySelector('[data-a="all"]');
+        if (all)
+            all.onclick = () => {
+                Store.set('adminOff', { cats: [...AdminView.off().cats], types: [] });
+                sync();
+                again();
+            };
+        const rs = root.querySelector('[data-a="reset"]');
+        if (rs)
+            rs.onclick = () => {
+                Store.set('adminOff', { cats: [], types: [] });
+                sync();
+                again();
+            };
+        root.querySelector('[data-a="cats"]').onclick = () => AdminView.settings();
+    },
+    // ---- Боты
+    bot() {
+        return BotView.cfgForm(Bots.cfg()) + `<div class="btns" style="margin-top:10px"><button class="btn" data-a="def">Сбросить фразы</button></div>`;
+    },
+    botBind(root) {
+        const c = Bots.cfg();
+        const save = () => {
+            Store.set('botCfg', BotView.cfgRead(root, c));
+            Bots.reset();
+            LogsPage.refreshMarks();
+        };
+        root.querySelectorAll('input, textarea').forEach(i => i.addEventListener('change', save));
+        root.querySelector('[data-a="def"]').onclick = () => {
+            root.querySelector('[data-k="phrases"]').value = Bots.DEF.phrases;
+            save();
+        };
+    },
+    // ---- Подозрительное
+    sus() {
+        const off = new Set(Store.get('susOff', []));
+        return `<div class="card">${SUS.map(x => this.chk(`data-s="${x.k}"`, U.esc(x.name), !off.has(x.k), `<span style="width:11px;height:11px;border-radius:50%;flex:none;background:${x.c}"></span>`)).join('')}
+          <div class="vdl-mrow"><span class="nm">Крупная передача от</span><input class="inp" type="number" min="1" step="1000" data-big value="${+Store.get('bigTrade', 1000000) || 1000000}" style="width:120px"></div></div>`;
+    },
+    susBind(root) {
+        root.querySelectorAll('[data-s]').forEach(i =>
+            i.addEventListener('change', () => {
+                const off = new Set(Store.get('susOff', []));
+                i.checked ? off.delete(i.dataset.s) : off.add(i.dataset.s);
+                Store.set('susOff', [...off]);
+            })
+        );
+        root.querySelector('[data-big]').addEventListener('change', e => {
+            const v = Math.max(1, Math.round(+e.target.value) || 1000000);
+            e.target.value = v;
+            Store.set('bigTrade', v);
+        });
+    },
+    // ---- Журнал
+    jr() {
+        return `<div class="card">
+          <div class="vdl-mrow"><span class="nm">Порядок записей</span><span class="seg" style="display:inline-flex" data-g="jord"><button data-v="0">Сначала новые</button><button data-v="1">Сначала старые</button></span></div>
+          ${this.chk('data-snd', 'Звук, когда поиск готов', Store.get('ntfSound', true))}
+          ${this.chk('data-ntf', 'Уведомление, когда поиск готов', Store.get('ntfPush', true))}
+        </div>`;
+    },
+    jrBind(root) {
+        const g = root.querySelector('[data-g="jord"]');
+        const mark = () => g.querySelectorAll('button').forEach(b => b.classList.toggle('on', (b.dataset.v === '1') === !!Store.get('jrAsc', false)));
+        g.querySelectorAll('button').forEach(b => (b.onclick = () => (Store.set('jrAsc', b.dataset.v === '1'), mark())));
+        mark();
+        root.querySelector('[data-snd]').onchange = e => Store.set('ntfSound', e.target.checked);
+        root.querySelector('[data-ntf]').onchange = e => Store.set('ntfPush', e.target.checked);
+    }
+};
+
 const LogsPage = {
     // настройки подсветки: тип → вкл и базовый цвет. По умолчанию только IP
     DEF: { ip: { on: true, col: '#3aa0ff' }, nick: { on: true, col: '#2fbf71' }, dev: { on: false, col: '#a970ff' }, money: true },
@@ -4425,7 +4619,7 @@ const LogsPage = {
             HAS.adm && `<button type="button" class="vdl-hbtn vdl-hadm" data-a="adm" title="Подсчёт админ-действий по нику администратора за период">${icon('lock', 14)}<span class="lbl">Админ-действия</span></button>`,
             HAS.bot && `<button type="button" class="vdl-hbtn vdl-hbot" data-a="bot" title="Поиск ботов: реклама, аккаунты с одного IP, низкий уровень">${icon('bot', 14)}<span class="lbl">Боты</span></button>`,
             HAS.cmp && `<button type="button" class="vdl-hbtn vdl-hcmp" data-a="cmp" title="Сравнить двух игроков или админов: общие IP и устройства, расстояние между IP, передачи">${icon('users', 14)}<span class="lbl">Сравнение</span></button>`,
-            `<button type="button" class="vdl-hbtn vdl-hcog" data-a="cog" title="Подсветка и оформление">${icon('spark', 14)}</button>`
+            `<button type="button" class="vdl-hbtn vdl-hcog" data-a="cog" title="Настройки">${icon('spark', 14)}</button>`
         ]
             .filter(Boolean)
             .join('');
@@ -4547,7 +4741,7 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
 `;
         document.head.appendChild(st);
         this.st = st;
-        Rail.start();
+        if (Store.get('rail', true)) Rail.start();
         try {
             performance.setResourceTimingBufferSize(3000);
             // полный буфер перестаёт записывать запросы сайта — тогда обучение категориям встало бы
@@ -5032,46 +5226,14 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
         fx.hidden = !n;
     },
 
-    // окно настроек подсветки
+    // шестерёнка в шапке
     settings() {
-        Layer.closeModals();
-        const c = this.cfg();
-        const row = (k, name) =>
-            `<div class="vdl-mrow"><input type="checkbox" data-k="${k}" ${c[k].on ? 'checked' : ''} style="width:18px;height:18px">
-              <span class="nm">${name}</span><input type="color" data-col="${k}" value="${c[k].col}"></div>`;
-        const scrim = Layer.add(
-            U.h(`<div class="scrim"><div class="modal sm">
-            <div class="m-head"><span class="vic" style="--c:var(--acc);width:34px;height:34px;border-radius:10px">${icon('spark', 16)}</span>
-              <div><div class="m-title">Подсветка и оформление</div><div class="m-sub">Одинаковые значения в загруженных строках — одним цветом</div></div>
-              <span style="flex:1"></span><button class="icon-btn" data-a="x">${icon('x')}</button></div>
-            <div class="pane">
-              ${row('ip', 'Повтор IP-адресов')}
-              ${row('nick', 'Повтор ников')}
-              ${row('dev', 'Повтор устройств (APPMDID)')}
-              <div class="vdl-mrow"><input type="checkbox" data-money ${c.money ? 'checked' : ''} style="width:18px;height:18px"><span class="nm">Деньги с разделителями (1 000 000)</span></div>
-              <div class="vdl-mrow"><span class="nm">Размер текста в окнах</span><select class="inp" data-fs style="width:auto">${['Обычный', '+1', '+2', '+3'].map((t, i) => `<option value="${i}" ${Number(Store.get('fs', 0)) === i ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-              <div class="muted" style="font-size:12px;margin-top:10px">Разные значения внутри одного вида — оттенками выбранного цвета. Считается только то, что уже прогружено на странице.</div>
-            </div></div></div>`)
-        );
-        const save = () => {
-            const n = {};
-            ['ip', 'nick', 'dev'].forEach(k => {
-                n[k] = { on: scrim.querySelector(`[data-k="${k}"]`).checked, col: scrim.querySelector(`[data-col="${k}"]`).value };
-            });
-            n.money = scrim.querySelector('[data-money]').checked;
-            Store.set('mark', n);
-            Store.set('fs', Number(scrim.querySelector('[data-fs]').value) || 0);
-            Layer.fs();
-            this.decorate();
-        };
-        scrim.querySelectorAll('input, select').forEach(i => i.addEventListener('change', save));
-        const close = () => scrim.remove();
-        scrim.querySelector('[data-a="x"]').onclick = close;
-        scrim.addEventListener('mousedown', e => e.target === scrim && close());
+        SettingsUI.open();
     },
 
     // в шапке таблицы, слева от «Время (МСК)»: «в самый низ» и «Вперёд» (кнопка сайта внизу страницы)
     navBtns() {
+        if (!Store.get('navBtns', true)) return document.querySelectorAll('.vdl-nav').forEach(x => x.remove());
         const th = document.querySelector('#log-table thead th');
         if (!th) return;
         const next = [...document.querySelectorAll('button, a')].find(b => /^\s*вперед\s*>*\s*$/i.test(b.textContent.replace(/ё/g, 'е')) && !b.closest('.vdl-nav'));
