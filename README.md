@@ -10,10 +10,9 @@
 
 **Установка:** с установленным Tampermonkey открыть ссылку — он сам предложит «Установить»:
 - Полная: https://raw.githubusercontent.com/Jeredpoi/BRr-Logs/main/verdict-logs.user.js
-- Только Аналитика: https://raw.githubusercontent.com/Jeredpoi/BRr-Logs/main/verdict-logs-an.user.js
-- Только Админ-действия: https://raw.githubusercontent.com/Jeredpoi/BRr-Logs/main/verdict-logs-adm.user.js
+- Аналитика + Админ-действия (без бота и сравнения — их кода в файле нет): https://raw.githubusercontent.com/Jeredpoi/BRr-Logs/main/verdict-logs-aa.user.js
 
-Ставить одну из трёх.
+Ставить одну из двух.
 
 Обновления приходят сами.
 В коде нет ключей и данных: всё, что он показывает, сайт логов отдаёт по входу самого человека.

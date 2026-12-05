@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.92
+// @version      1.2.93
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -23,7 +23,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.92
+// @version      1.2.93
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -40,7 +40,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.92';
+const VERSION = '1.2.93';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const BRAND = { version: VERSION, dev: { mail: MAIL } };
 
@@ -139,21 +139,17 @@ textarea.inp { height: auto; padding: 9px 12px; }
 const uiStyles = () => `<style>${BASE_CSS}</style>`;
 
 const ON_LOGS = location.hostname === 'logs.blackrussia.online';
-// сборка: full — всё; an — только Аналитика; adm — только Админ-действия (задаётся в build.sh)
+// сборка: full — всё; aa — Аналитика + Админ-действия, бот и сравнение вырезаны (задаётся в build.sh)
 const EDITION = 'full';
 // что открыто: пересечение сборки и набора, который разработчик выдал этой установке (колонка «набор»)
 const HAS = {};
 const setHas = (ed = 'full') => {
-    Object.assign(HAS, {
-        an: EDITION !== 'adm' && ed !== 'adm',
-        adm: EDITION !== 'an' && ed !== 'an',
-        bot: EDITION === 'full' && ed === 'full',
-        cmp: EDITION === 'full' && ed === 'full'
-    });
+    const all = EDITION === 'full' && ed === 'full';
+    Object.assign(HAS, { an: true, adm: true, bot: all, cmp: all });
 };
 setHas();
-const ED_FILE = { full: 'verdict-logs', an: 'verdict-logs-an', adm: 'verdict-logs-adm' };
-const ED_NAME = { full: 'полная', an: 'только Аналитика', adm: 'только Админ-действия' };
+const ED_FILE = { full: 'verdict-logs', aa: 'verdict-logs-aa' };
+const ED_NAME = { full: 'полная', aa: 'Аналитика + Админ-действия' };
 const CTX = { info: null, logsNick: '' };
 const API_PAGE = 50;
 
@@ -244,7 +240,7 @@ const Access = {
         if (!fresh && c && c.lid === info.lid && Date.now() - c.at < 5 * 60e3 && (!logsNick || c.logsNick === logsNick)) return c;
         try {
             const r = await mailCall({ action: 'logs', fresh: !!fresh, lid: info.lid, nick: info.nick || '', logsNick: logsNick || '', v: BRAND.version });
-            const out = { lid: info.lid, allowed: !!r.allowed, state: r.state, code: r.code, ed: ['an', 'adm'].includes(r.ed) ? r.ed : 'full', at: Date.now(), logsNick: logsNick || (c && c.logsNick) || '' };
+            const out = { lid: info.lid, allowed: !!r.allowed, state: r.state, code: r.code, ed: ['aa', 'an', 'adm'].includes(r.ed) ? 'aa' : 'full', at: Date.now(), logsNick: logsNick || (c && c.logsNick) || '' };
             Store.set('access', out);
             return out;
         } catch (e) {
@@ -6665,8 +6661,9 @@ async function main() {
         return notice('Доступ не выдан', 'Отправь этот код разработчику. Как только он откроет доступ, обнови страницу (до пары минут).', acc.code);
     }
     // набор от разработчика: лишнее сразу скрыто; стоит не та сборка — предлагаем поставить нужную (она заменит эту)
-    setHas(acc.ed || 'full');
-    if (ON_LOGS) edSwitch(acc.ed || 'full');
+    const ed = ['aa', 'an', 'adm'].includes(acc.ed) ? 'aa' : 'full';
+    setHas(ed);
+    if (ON_LOGS) edSwitch(ed);
     if (ON_LOGS) LogsPage.start(info);
     else Profile.start();
     let dead = false;
