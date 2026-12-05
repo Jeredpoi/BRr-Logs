@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.93
+// @version      1.2.94
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды) и подсчёт админ-действий за период, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -23,7 +23,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.93
+// @version      1.2.94
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды) и подсчёт админ-действий за период, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -40,7 +40,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.93';
+const VERSION = '1.2.94';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const BRAND = { version: VERSION, dev: { mail: MAIL } };
 
@@ -719,7 +719,8 @@ const LOGS_UI_CSS = `
 .vdl-sus-r .m { display: flex; gap: 10px; font-size: 11px; color: var(--tx-3); margin-bottom: 3px; }
 .vdl-sus .vdl-desc mark { background: none; color: color-mix(in srgb, var(--c) 80%, #fff); font-weight: 650; border-bottom: 1px solid color-mix(in srgb, var(--c) 60%, transparent); padding: 0; }
 .vdl-sus .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
-.vdl-sus .chips .vdl-tag { cursor: pointer; }
+.vdl-sus .chips .vdl-tag { cursor: pointer; flex: none; max-width: none; }
+.vdl-sus .chips .vdl-tag:hover { filter: brightness(1.25); }
 .vdl-sus .chips .vdl-talk:hover { filter: brightness(1.25); }
 .vdl-sus .chips .vdl-tag.off { opacity: .35; }
 .vdl-sus textarea { width: 100%; min-height: 110px; resize: vertical; font: 12px/1.5 ui-monospace, monospace; }
@@ -1053,7 +1054,7 @@ const Api = {
         q.set('order_by', this.order);
         q.set('offset', String(offset));
         q.set('auto', 'false');
-        if (this.LIMIT && !Store.get('noLimit', false)) q.set('limit', String(this.LIMIT));
+        if (this.LIMIT) q.set('limit', String(this.LIMIT));
         const url = new URL(`/gslogs/${this.server()}/api/list-game-logs/?${q}`, location.href).href;
         this.mine.add(url);
         // свои адреса нужны только чтобы не принять их за запросы сайта — старые выбрасываем
@@ -1090,21 +1091,11 @@ const Api = {
                 return this._page(params, offset, retried, tries + 1);
             }
             // сбой сайта — одна повторная попытка с той же сортировкой
-            if (r.status >= 500 && !retried) {
+            if ((r.status >= 500 || r.status === 400) && !retried) {
                 await new Promise(res => setTimeout(res, 1500));
                 return this._page(params, offset, true, tries);
             }
             // сайт не понял сортировку «сначала новые» — меняем только на первой странице, чтобы не смешать порядок посреди листания
-            // сайт не понял limit — повторяем без него; помогло — больше не передаём
-            if (r.status === 400 && q.has('limit')) {
-                Store.set('noLimit', true);
-                try {
-                    return await this._page(params, offset, retried, tries, reordered);
-                } catch (e) {
-                    Store.set('noLimit', false);
-                    throw e;
-                }
-            }
             if (r.status === 400 && this.order === '-time' && !offset && !reordered) {
                 this.order = 'time';
                 try {
@@ -1272,7 +1263,7 @@ const Geo = {
         return `${km < 30 ? 'тот же город (≈' + km + ' км)' : '≈ ' + String(km).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' км'}${vpn ? ' · есть VPN/хостинг' : ''}`;
     },
     html(g) {
-        if (!g) return '<span class="sub">сведения об IP недоступны</span>';
+        if (!g) return '';
         const tags = [];
         if (g.host) tags.push('<span class="vdl-tag" style="--c:#e5484d">хостинг / VPN?</span>');
         else if (g.mobile) tags.push('<span class="vdl-tag" style="--c:#3aa0ff">мобильный</span>');
@@ -1282,6 +1273,7 @@ const Geo = {
 
 const IP_RE = /^(\d{1,3}\.){3}\d{1,3}$/;
 const DEV_RE = /APPMDID:\s*([A-Za-z0-9+/=_-]{6,})/i;
+const fmtSpan = (a, b) => (fmtDate(a) === fmtDate(b) ? fmtDate(a) : `${fmtDate(a)} — ${fmtDate(b)}`);
 function fmtDate(t) {
     if (!t) return '';
     const d = new Date(t);
@@ -1336,6 +1328,8 @@ const PUN_TYPES = [
     { k: 'kick', name: 'Кик', c: '#f5a524', re: /кикнул|\bkick\b/i }
 ];
 const punType = t => PUN_TYPES.find(x => x.re.test(t)) || null;
+// кого наказали: первый ник в тексте (дальше бывают причина «твинк X» и «by Админ»)
+const punTarget = t => (String(t || '').match(/[A-Za-z0-9]+_[A-Za-z0-9_]+/) || [])[0] || '';
 // ник стоит в тексте отдельным словом (не часть другого ника)
 const nickIn = (txt, nick) => new RegExp(`(^|[^A-Za-z0-9_])${String(nick).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9_])`, 'i').test(String(txt || ''));
 // по записям наказаний одного ника: заблокирован ли сейчас ({ t, desc, until } или null)
@@ -1346,7 +1340,10 @@ function banState(rows, nick) {
         .sort((a, b) => new Date(a.time) - new Date(b.time))
         .forEach(r => {
             const txt = String(r.transaction_desc || '');
-            if (!nickIn(txt, nick) && !sameNick(r.player_name, nick)) return;
+            const tg = punTarget(txt);
+            // своя запись «Заблокирован администратором X» — про него; чужая — про того, кто назван первым
+            const self = sameNick(r.player_name, nick) && /заблокирован\s+администратор|разблокирован|получил\s+(бан|мут|варн|предупрежд)/i.test(txt);
+            if (!self && (tg ? !sameNick(tg, nick) : !nickIn(txt, nick) && !sameNick(r.player_name, nick))) return;
             const t = punType(txt);
             if (!t) return;
             if (t.k === 'unban') st = null;
@@ -2029,7 +2026,7 @@ const Panel = {
               <div data-tab="tr" hidden><div class="sec"><h4>Трейды игрока за ${Period.label(days)}</h4><div class="card" data-l="tr"></div></div></div>
               <div data-tab="ac" hidden><div class="sec"><h4>Античит за ${Period.label(days)}</h4><div class="card" data-l="ac"></div></div></div>
               <div data-tab="links" hidden><div class="sec"><h4>Другие аккаунты с тех же IP и устройств за ${Period.label(days)}</h4><div class="card" data-l="links"></div></div></div>
-              <div data-tab="pun" hidden><div class="sec"><h4>Наказания игрока (за ${Period.label(days)}, но не меньше 180 дней)</h4><div class="card" data-l="pun"></div></div></div>
+              <div data-tab="pun" hidden><div class="sec"><h4>Наказания игрока (за ${typeof days === 'number' ? Period.label(Math.max(days, 180)) : Period.label(days) + ', но не меньше 180 дней'})</h4><div class="card" data-l="pun"></div></div></div>
               <div class="btns" style="margin-top:12px"><span style="flex:1"></span><button class="btn" data-a="copy">${icon('download', 14)}Скопировать отчёт</button></div>`);
             // платформы входа
             const conRows = rows.filter(r => /подключ/i.test(r.transaction_desc || ''));
@@ -2404,7 +2401,7 @@ const Panel = {
         }<div class="vdl-sus">
           <div class="vdl-sus-h"><h4>Подозрительное в сообщениях</h4><span class="sub">${S.list.length ? `${S.list.length} из ${S.msgs}` : `проверено ${S.msgs}, ничего не нашлось`}</span><span style="flex:1"></span><button class="vdl-more-btn" data-a="adml">админы: ${S.admN}</button></div>
           <div data-l="admed" hidden><div class="sub" style="padding:6px 0 4px">Ники администрации — по одному в строке. Ищутся «Ник_Фамилия», «Ник Фамилия» и «Ник.Фамилия».</div><textarea class="inp" data-a="admt"></textarea><div class="vdl-btns" style="margin-top:6px"><button class="btn" data-a="admr">По умолчанию</button><button class="btn pri" data-a="adms">Сохранить</button></div></div>
-          ${kinds.length > 1 ? `<div class="chips">${kinds.map(x => `<span class="vdl-tag${S.off.has(x.k) ? ' off' : ''}" style="--c:${x.c}" data-sk="${x.k}" title="Показать / скрыть">${x.name} · ${cnt(x.k)}</span>`).join('')}</div>` : ''}
+          ${kinds.length > 1 ? `<div class="chips">${kinds.map(x => `<span class="vdl-tag${S.off.has(x.k) ? ' off' : ''}" style="--c:${x.c}" data-sk="${x.k}">${x.name} · ${cnt(x.k)}</span>`).join('')}</div>` : ''}
           ${shown
               .slice(0, 100)
               .map(x => `<div class="vdl-sus-r" style="--c:${top(x).c}"><div class="m"><span>${fmtDate(x.r.time)}</span><span>${U.esc(catName(x.r))}</span>${x.with.length ? `<span style="color:#6cb6ff">с ${x.with.slice(0, 3).map(n => U.esc(n)).join(', ')}</span>` : ''}${kinds.length === 1 ? '' : `<span style="color:${top(x).c}">${top(x).name}</span>`}</div><div class="vdl-desc">${susMark(x.text, x.hits)}</div></div>`)
@@ -2526,7 +2523,7 @@ const Panel = {
                     const txt = String(x.transaction_desc || '');
                     const t = punType(txt);
                     // наказание именно этому игроку: ник в тексте, а записал её не он сам (или запись на нём «Заблокирован администратором…»)
-                    const onHim = (nickIn(txt, nick) && !sameNick(x.player_name, nick)) || (sameNick(x.player_name, nick) && /заблокирован\s+администратор|получил\s+(бан|мут|варн|предупрежд)/i.test(txt));
+                    const onHim = (nickIn(txt, nick) && !sameNick(x.player_name, nick) && (!punTarget(txt) || sameNick(punTarget(txt), nick))) || (sameNick(x.player_name, nick) && /заблокирован\s+администратор|получил\s+(бан|мут|варн|предупрежд)/i.test(txt));
                     if (t && onHim) rows.push(Object.assign({}, x, { _t: t, _cat: c.name }));
                 });
             }
@@ -2721,7 +2718,7 @@ const Panel = {
           <div class="sub" style="padding:10px 2px 4px">За что</div>
           <div data-l="bars">${kinds
               .slice(0, 8)
-              .map(g => `<div class="vdl-bar pick${acCls(g.lvl)}" data-k="${U.esc(g.k)}" title="${U.esc(g.k)} — показать только это"><span class="nm">${U.esc(g.k)}</span><span class="tr"><b style="width:${Math.max(3, Math.round((g.n / kmax) * 100))}%"></b></span><span class="n">${g.n}</span></div>`)
+              .map(g => `<div class="vdl-bar pick${acCls(g.lvl)}" data-k="${U.esc(g.k)}"><span class="nm">${U.esc(g.k)}</span><span class="tr"><b style="width:${Math.max(3, Math.round((g.n / kmax) * 100))}%;background:${AC_COL[g.lvl]}"></b></span><span class="n">${g.n}</span></div>`)
               .join('')}</div>
           <div class="vdl-ftools" style="margin-top:12px">
             <div class="vdl-dd" data-dd="kind"><button class="btn" data-a="dd"><span data-l="kl">Все причины</span>${icon('down', 13)}</button>
@@ -2923,7 +2920,8 @@ const Panel = {
               <div class="btns" style="margin-top:12px"><span style="flex:1"></span><button class="btn" data-a="copy">${icon('download', 14)}Скопировать отчёт</button></div>`);
             Geo.get(ip).then(g => {
                 const el = o && o.querySelector('[data-geo]');
-                if (el) el.innerHTML = Geo.html(g);
+                if (el && g) el.innerHTML = Geo.html(g);
+                else if (el) el.remove();
                 rep.geo = g;
             });
             const l = o.querySelector('[data-l="nicks"]');
@@ -2977,14 +2975,14 @@ const Panel = {
     ipRow(g, nick, mainIp) {
         const r = U.h(`<div><div class="vdl-row">
           <div class="main"><div class="ttl"><span class="vdl-mono">${U.esc(g.k)}</span><span class="vdl-tag">${g.n} ${plural(g.n, 'вход', 'входа', 'входов')}</span></div>
-            <div class="sub">${fmtDate(g.first)} — ${fmtDate(g.last)} · <span data-geo>…</span></div></div>
+            <div class="sub">${fmtSpan(g.first, g.last)}<span data-geo> · …</span></div></div>
           <div class="vdl-btns"><button class="btn" data-a="who">${icon('search', 13)}Кто ещё с этого IP</button></div>
         </div><div class="vdl-more" hidden></div></div>`);
         Geo.get(g.k).then(async x => {
             g.geo = x;
             const el = r.querySelector('[data-geo]');
             if (!el) return;
-            el.innerHTML = Geo.html(x);
+            el.innerHTML = x ? ' · ' + Geo.html(x) : '';
             // от основного IP игрока (с которого заходил чаще всего)
             if (!mainIp || !x) return;
             const m = await Geo.get(mainIp);
@@ -3004,7 +3002,7 @@ const Panel = {
     devRow(g, nick) {
         const r = U.h(`<div><div class="vdl-row">
           <div class="main"><div class="ttl"><span class="vdl-mono">${U.esc(g.k.length > 28 ? g.k.slice(0, 28) + '…' : g.k)}</span><span class="vdl-tag" style="--c:#a970ff">${g.n} ${plural(g.n, 'вход', 'входа', 'входов')}</span></div>
-            <div class="sub">${fmtDate(g.first)} — ${fmtDate(g.last)}${g.plat ? ' · ' + U.esc(g.plat) : ''}</div></div>
+            <div class="sub">${fmtSpan(g.first, g.last)}${g.plat ? ' · ' + U.esc(g.plat) : ''}</div></div>
           <div class="vdl-btns"><button class="btn" data-a="who">${icon('search', 13)}Кто ещё с устройства</button></div>
         </div><div class="vdl-more" hidden></div></div>`);
         r.querySelector('[data-a="who"]').onclick = async e => {
@@ -3017,7 +3015,7 @@ const Panel = {
     nickRow(g) {
         const r = U.h(`<div class="vdl-row">
           <div class="main"><div class="ttl">${U.esc(g.k)}<span class="vdl-tag">${g.n} ${plural(g.n, 'вход', 'входа', 'входов')}</span>${g.ids.size ? `<span class="sub">ID ${U.esc([...g.ids].join(', '))}</span>` : ''}</div>
-            <div class="sub">${fmtDate(g.first)} — ${fmtDate(g.last)}</div></div>
+            <div class="sub">${fmtSpan(g.first, g.last)}</div></div>
           <div class="vdl-btns"><button class="btn" data-a="nick">${icon('eye', 13)}Разобрать игрока</button></div></div>`);
         r.querySelector('[data-a="nick"]').onclick = () => this.open('nick', g.k);
         return r;
@@ -3192,7 +3190,9 @@ const ACT_TYPES = [
     { k: 'auth', name: 'Авторизация', re: /авторизовался/i },
     { k: 'tpmenu', name: 'Меню телепортов', re: /меню\s+телепортов/i }
 ];
-const actType = t => ACT_TYPES.find(x => x.re.test(t)) || null;
+// ники вида Gm_Test, Slap_Man не должны давать «Агм» / «Слап» — вид ищем в тексте без ников
+const noNicks = t => String(t || '').replace(/[A-Za-z0-9]+_[A-Za-z0-9_]+(?:\[acc:\d+\])?/g, ' ');
+const actType = t => ACT_TYPES.find(x => x.re.test(noNicks(t))) || null;
 // что считается админ-действием — только это идёт в число; порядок важен (первое совпадение)
 const COUNT_TYPES = [
     { k: 'chat', name: 'Админ чат' },
@@ -3201,7 +3201,7 @@ const COUNT_TYPES = [
     { k: 'unlockadm', name: 'Разблокировка возможности админа', re: /разблокировал\S*\s+(?:возможност|функци|админ|команд)|вернул\S*\s+возможност/i },
     { k: 'unban', name: 'Разблокировка игрока', re: /разблокировал|разбанил/i },
     { k: 'block', name: 'Блокировка игрока', re: /заблокировал|забанил/i },
-    { k: 'agm', name: 'Агм', re: /(?:^|[^a-zа-яё])(?:a?gm|агм)(?![a-zа-яё])|бессмерти/i },
+    { k: 'agm', name: 'Агм', re: /(?:^|[^a-zа-яё0-9_])(?:a?gm|агм)(?![a-zа-яё0-9_])|бессмерти/i },
     { k: 'unmute', name: 'Снятие мута', re: /размут|снял\S*\s+мут/i },
     { k: 'unjail', name: 'Выпуск из деморгана', re: /выпустил|освободил\s+из/i },
     { k: 'unwarn', name: 'Снятие предупреждения', re: /снял\S*\s+(?:предупрежд|варн)/i },
@@ -3216,14 +3216,14 @@ const COUNT_TYPES = [
     { k: 'createcar', name: 'Создание транспорта', re: /создал\S*\s+(?:\S+\s+){0,2}(?:транспорт|авто|машин)/i },
     { k: 'spawn', name: 'Заспавнил игрока', re: /заспавнил/i },
     { k: 'tpmenu', name: 'Использование меню телепорта', re: /меню\s+телепорт/i },
-    { k: 'slap', name: 'Слап', re: /подбросил|слапнул|(?:^|[^a-z])slap/i },
+    { k: 'slap', name: 'Слап', re: /подбросил|слапнул|(?:^|[^a-z0-9_])slap(?![a-z0-9_])/i },
     { k: 'get', name: 'Получение инфы об имуществе игрока (/get)', re: /имуществ|(?:^|\s)\/get(?:\s|$)/i },
     { k: 'repair', name: 'Починка транспорта', re: /починил/i },
     { k: 'adminlist', name: 'Просмотр администрации', re: /список\s+администрации|администраци\S*\s+онлайн/i },
     { k: 'stats', name: 'Просмотр статистики игрока', re: /статистик/i },
     { k: 'spec', name: 'Слежка', re: /начал\s+следить/i },
     { k: 'removeap', name: 'Снятие с АП', re: /снял\S*\s+(?:\S+\s+){0,2}(?:с\s+)?(?:должности\s+)?(?:агент|ап)(?![а-яё])|снят\S*\s+с\s+ап(?![а-яё])/i },
-    { k: 'tp', name: 'Телепорт', re: /телепортировал(?:ся)?\s+к\s/i },
+    { k: 'tp', name: 'Телепорт', re: /телепортировал(?:ся)?\s+(?:игрока\s+(?:\S+\s+)?)?к\s/i },
     { k: 'setint', name: 'Установка интерьера, скина, здоровья', re: /интерьер|скин|здоровь/i },
     // любое другое админ-наказание тоже считается
     { k: 'pun', name: 'Другие наказания', re: { test: t => !!punType(t) } }
@@ -3617,7 +3617,8 @@ const AdminView = {
                 t = String(r.transaction_desc || '');
             if (/chat/.test(ck)) return 'chat';
             if (ck === 'rep' || /жалоб|вопрос/i.test(String(catName(r) || ''))) return COUNT_REP.test(t) ? 'reports' : '';
-            const hit = COUNT_TYPES.find(x => x.re && x.re.test(t));
+            const tn = noNicks(t);
+            const hit = COUNT_TYPES.find(x => x.re && x.re.test(tn));
             return hit ? hit.k : '';
         };
         d.own.forEach(r => (r._cnt = cntK(r)));
@@ -4110,7 +4111,7 @@ const AdminView = {
                   const on = new Set(sel || cats.filter(c => c.id).map(c => String(c.id)));
                   return this.known()
                       .sort((a, b) => +a.id - +b.id)
-                      .map(c => `<label class="vdl-mrow" style="cursor:pointer"><input type="checkbox" data-cat="${U.esc(c.id)}" ${on.has(String(c.id)) ? 'checked' : ''} style="width:18px;height:18px"><span class="vdl-tag">${U.esc(c.id)}</span><span class="nm">${U.esc(c.name)}</span></label>`)
+                      .map(c => `<label class="vdl-mrow" style="cursor:pointer"><input type="checkbox" data-cat="${U.esc(c.id)}" ${on.has(String(c.id)) ? 'checked' : ''} style="width:18px;height:18px"><span class="vdl-tag" style="min-width:30px;text-align:center">${U.esc(c.id)}</span><span class="nm">${U.esc(c.name)}</span></label>`)
                       .join('');
               })()}</div></div>
               <div class="btns" style="margin-top:10px"><button class="btn" data-a="find">${icon('search', 14)}Найти номера</button><span style="flex:1"></span><button class="btn pri" data-a="save">Сохранить</button></div>
@@ -4194,6 +4195,11 @@ const LogsPage = {
         if (srv) Store.set('server', srv);
         Layer.accent(info);
         const acc = info.accent || '#e5484d';
+        // светлый акцент (жёлтый и т. п.) — тёмный текст на кнопках шапки
+        const accTx = (h => {
+            const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(h);
+            return m && (0.299 * parseInt(m[1], 16) + 0.587 * parseInt(m[2], 16) + 0.114 * parseInt(m[3], 16)) / 255 > 0.6 ? '#1a1205' : '#fff';
+        })(acc);
         // кнопки — в шапке сайта рядом с «Black Log · сервер»; без шапки — внизу слева
         const head = (this.head = document.createElement('span'));
         head.className = 'vdl-head';
@@ -4220,6 +4226,7 @@ const LogsPage = {
 .vdl-hbtn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: 999px; border: 0; font: 700 12.5px/1 Inter, "Segoe UI", system-ui, sans-serif; color: #fff; cursor: pointer; white-space: nowrap;
   background: linear-gradient(135deg, ${acc}, color-mix(in srgb, ${acc} 55%, #3aa0ff)); box-shadow: 0 6px 16px -8px ${acc}; }
 .vdl-hbtn:hover { filter: brightness(1.1); }
+.vdl-hbtn[data-a="an"] { color: ${accTx}; }
 /* узкое окно: в шапке только иконки, чтобы не сжимать «Black Log» и «Выйти» */
 @media (max-width: 1200px) { .vdl-hbtn .lbl { display: none; } .vdl-hbtn { padding: 0 9px; } .vdl-head { margin: 0 auto 0 8px; } }
 .vdl-hadm { background: linear-gradient(135deg, color-mix(in srgb, ${acc} 55%, #7a5cff), #7a5cff); box-shadow: 0 6px 16px -8px #7a5cff; }
@@ -4245,7 +4252,7 @@ td.vdl-uuid { font-size: 11px; white-space: nowrap; cursor: help; }
 .vdl-cnt { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 18px; margin-left: 6px; padding: 0 5px; vertical-align: middle; border-radius: 999px; font-size: 11px; font-weight: 800; color: #fff; cursor: pointer; }
 .vdl-done { text-decoration: line-through; }
 tr.vdl-done { opacity: .45; }
-.vdl-dates { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; }
+.vdl-dates { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; margin: 0 0 10px; }
 .vdl-dates button { height: 28px; padding: 0 11px; border-radius: 8px; font-weight: 650; font-size: 12px; line-height: 1; font-family: inherit; color: #fff; border: 1px solid color-mix(in srgb, ${acc} 40%, transparent); background: color-mix(in srgb, ${acc} 14%, transparent); cursor: pointer; }
 .vdl-dates button:hover { background: ${acc}; }
 .vdl-split { flex: 0 0 10px; align-self: flex-start; position: sticky; top: 44px; height: calc(100vh - 44px); margin: 0 -6px 0 2px; cursor: col-resize; z-index: 5; touch-action: none; }
@@ -4693,7 +4700,7 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
             const b = document.createElement('button');
             b.type = 'button';
             b.textContent = t;
-            b.title = t;
+            b.onmouseenter = () => (b.title = b.scrollWidth > b.clientWidth ? t : '');
             if (pri) b.className = 'pri';
             b.onclick = on;
             return b;
