@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         VERDICT Логи · Админ-действия
-// @namespace    verdict.br.logs.adm
-// @version      1.2.91
+// @name         VERDICT Логи
+// @namespace    verdict.br.logs
+// @version      1.2.92
 // @description  Подсчёт админ-действий администратора за период, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*

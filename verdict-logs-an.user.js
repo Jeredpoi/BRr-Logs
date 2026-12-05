@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         VERDICT Логи · Аналитика
-// @namespace    verdict.br.logs.an
-// @version      1.2.91
+// @name         VERDICT Логи
+// @namespace    verdict.br.logs
+// @version      1.2.92
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -21,9 +21,9 @@
 (function () {
 'use strict';
 // ==UserScript==
-// @name         VERDICT Логи · Аналитика
-// @namespace    verdict.br.logs.an
-// @version      1.2.91
+// @name         VERDICT Логи
+// @namespace    verdict.br.logs
+// @version      1.2.92
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -40,7 +40,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.91';
+const VERSION = '1.2.92';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const BRAND = { version: VERSION, dev: { mail: MAIL } };
 
@@ -141,7 +141,19 @@ const uiStyles = () => `<style>${BASE_CSS}</style>`;
 const ON_LOGS = location.hostname === 'logs.blackrussia.online';
 // сборка: full — всё; an — только Аналитика; adm — только Админ-действия (задаётся в build.sh)
 const EDITION = 'an';
-const HAS = { an: EDITION !== 'adm', adm: EDITION !== 'an', bot: EDITION === 'full', cmp: EDITION === 'full' };
+// что открыто: пересечение сборки и набора, который разработчик выдал этой установке (колонка «набор»)
+const HAS = {};
+const setHas = (ed = 'full') => {
+    Object.assign(HAS, {
+        an: EDITION !== 'adm' && ed !== 'adm',
+        adm: EDITION !== 'an' && ed !== 'an',
+        bot: EDITION === 'full' && ed === 'full',
+        cmp: EDITION === 'full' && ed === 'full'
+    });
+};
+setHas();
+const ED_FILE = { full: 'verdict-logs', an: 'verdict-logs-an', adm: 'verdict-logs-adm' };
+const ED_NAME = { full: 'полная', an: 'только Аналитика', adm: 'только Админ-действия' };
 const CTX = { info: null, logsNick: '' };
 const API_PAGE = 50;
 
@@ -232,7 +244,7 @@ const Access = {
         if (!fresh && c && c.lid === info.lid && Date.now() - c.at < 5 * 60e3 && (!logsNick || c.logsNick === logsNick)) return c;
         try {
             const r = await mailCall({ action: 'logs', fresh: !!fresh, lid: info.lid, nick: info.nick || '', logsNick: logsNick || '', v: BRAND.version });
-            const out = { lid: info.lid, allowed: !!r.allowed, state: r.state, code: r.code, at: Date.now(), logsNick: logsNick || (c && c.logsNick) || '' };
+            const out = { lid: info.lid, allowed: !!r.allowed, state: r.state, code: r.code, ed: ['an', 'adm'].includes(r.ed) ? r.ed : 'full', at: Date.now(), logsNick: logsNick || (c && c.logsNick) || '' };
             Store.set('access', out);
             return out;
         } catch (e) {
@@ -6576,6 +6588,28 @@ const Profile = {
     }
 };
 
+function edSwitch(ed) {
+    if (ed === EDITION) return;
+    const key = ed + ':' + EDITION;
+    const was = Store.get('edAsk', {});
+    // напоминаем раз в сутки
+    if (was.key === key && Date.now() - was.at < 864e5) return;
+    Store.set('edAsk', { key, at: Date.now() });
+    const url = 'https://raw.githubusercontent.com/Jeredpoi/BRr-Logs/main/' + ED_FILE[ed] + '.user.js?t=' + Date.now();
+    const card = Layer.add(
+        U.h(`<div class="vdl-card"><div class="card">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><span class="vic" style="--c:var(--acc)">${icon('download', 13)}</span><b>Обнови «VERDICT Логи»</b><span style="flex:1"></span><button class="icon-btn" data-a="x">${icon('x', 14)}</button></div>
+        <div class="muted" style="font-size:12.5px;line-height:1.5">Разработчик выдал тебе сборку «${ED_NAME[ed]}». Нажми «Установить» и подтверди в Tampermonkey — она заменит текущую.</div>
+        <div style="display:flex;gap:8px;margin-top:10px"><button class="btn pri" data-a="go">${icon('download', 13)}Установить</button></div>
+      </div></div>`)
+    );
+    card.querySelector('[data-a="x"]').onclick = () => card.remove();
+    card.querySelector('[data-a="go"]').onclick = () => {
+        window.open(url, '_blank', 'noopener');
+        card.remove();
+    };
+}
+
 function notice(title, text, code) {
     const card = Layer.add(
         U.h(`<div class="vdl-card"><div class="card">
@@ -6596,7 +6630,7 @@ async function main() {
             notice('Нужен VERDICT', '«VERDICT Логи» работает только вместе с основным скриптом VERDICT. Установи или включи его в Tampermonkey и обнови страницу.');
         return;
     }
-    document.dispatchEvent(new CustomEvent('verdict:logs', { detail: JSON.stringify({ v: VERSION }) }));
+    document.dispatchEvent(new CustomEvent('verdict:logs', { detail: JSON.stringify({ v: VERSION, e: EDITION }) }));
     if (!ON_LOGS && !/^\/members\//.test(location.pathname)) return;
     Layer.accent(info);
     if (!info.lid) return ON_LOGS && notice('Нужен VERDICT', 'Обнови VERDICT до последней версии — эта не умеет работать с «VERDICT Логи».');
@@ -6630,6 +6664,9 @@ async function main() {
         }
         return notice('Доступ не выдан', 'Отправь этот код разработчику. Как только он откроет доступ, обнови страницу (до пары минут).', acc.code);
     }
+    // набор от разработчика: лишнее сразу скрыто; стоит не та сборка — предлагаем поставить нужную (она заменит эту)
+    setHas(acc.ed || 'full');
+    if (ON_LOGS) edSwitch(acc.ed || 'full');
     if (ON_LOGS) LogsPage.start(info);
     else Profile.start();
     let dead = false;
