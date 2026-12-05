@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.100
+// @version      1.2.101
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -23,7 +23,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.100
+// @version      1.2.101
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -40,7 +40,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.100';
+const VERSION = '1.2.101';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const BRAND = { version: VERSION, dev: { mail: MAIL } };
 
@@ -244,7 +244,7 @@ const Access = {
         if (!fresh && c && c.lid === info.lid && Date.now() - c.at < 5 * 60e3 && (!logsNick || c.logsNick === logsNick)) return c;
         try {
             const r = await mailCall({ action: 'logs', fresh: !!fresh, lid: info.lid, nick: info.nick || '', logsNick: logsNick || '', v: BRAND.version });
-            const out = { lid: info.lid, allowed: !!r.allowed, state: r.state, code: r.code, ed: ['aa', 'an', 'adm'].includes(r.ed) ? 'aa' : 'full', at: Date.now(), logsNick: logsNick || (c && c.logsNick) || '' };
+            const out = { lid: info.lid, allowed: !!r.allowed, state: r.state, code: r.code, why: r.why === 'nick' ? 'nick' : '', was: String(r.was || '').slice(0, 40), ed: ['aa', 'an', 'adm'].includes(r.ed) ? 'aa' : 'full', at: Date.now(), logsNick: logsNick || (c && c.logsNick) || '' };
             Store.set('access', out);
             return out;
         } catch (e) {
@@ -7108,7 +7108,9 @@ async function main() {
     const acc = quick ? cached : await Access.check(info, logsNick, true);
     if (!acc.allowed) {
         if (!ON_LOGS) return;
-        if (acc.state === 'no') return notice('Доступ закрыт', 'Разработчик закрыл тебе «VERDICT Логи».');
+        if (acc.state === 'no') return notice('Доступ закрыт', 'Разработчик закрыл тебе «VERDICT Логи». Чтобы открыть снова, отправь ему этот код.', acc.code);
+        if (acc.why === 'nick')
+            return notice('Доступ выдан на другой ник', `Доступ был открыт для ${U.esc(acc.was || 'другого ника')} в логах, а сейчас вход под ${U.esc(logsNick)}. Отправь код разработчику — он откроет заново.`, acc.code);
         if (acc.state === 'error') {
             if (/ключ|Неизвестное/i.test(acc.why || '')) return notice('Сервер не обновлён', 'На сервере разработчика старая версия почты — проверка доступа к логам там ещё не появилась. Напиши разработчику.', acc.code);
             return notice('Не проверить доступ', `Нет связи с разработчиком: ${U.esc(acc.why || '')}. Попробуй обновить страницу позже.`, acc.code);
@@ -7116,7 +7118,7 @@ async function main() {
         return notice('Доступ не выдан', 'Отправь этот код разработчику. Как только он откроет доступ, обнови страницу (до пары минут).', acc.code);
     }
     // набор от разработчика: лишнее сразу скрыто; стоит не та сборка — предлагаем поставить нужную (она заменит эту)
-    const ed = ['aa', 'an', 'adm'].includes(acc.ed) ? 'aa' : 'full';
+    let ed = ['aa', 'an', 'adm'].includes(acc.ed) ? 'aa' : 'full';
     setHas(ed);
     if (ON_LOGS) edSwitch(ed);
     if (ON_LOGS) LogsPage.start(info);
@@ -7126,6 +7128,12 @@ async function main() {
         if (dead) return;
         const a = await Access.check(info, logsNick, fresh);
         // нет связи с разработчиком — продолжаем работать и проверим позже (до суток с последнего подтверждения)
+        // разработчик сменил набор — применяем сразу, не дожидаясь перезагрузки
+        if (a.allowed && !dead && a.ed && a.ed !== ed) {
+            ed = a.ed;
+            setHas(ed);
+            if (ON_LOGS) edSwitch(ed);
+        }
         if (a.allowed || dead || (a.state === 'error' && (Store.get('access', {}).at || 0) > Date.now() - 864e5)) return;
         dead = true;
         // доступ закрыли (или долго нет связи с разработчиком) — убираем всё и больше не проверяем
@@ -7140,9 +7148,15 @@ async function main() {
             a.state === 'error'
                 ? notice('Не проверить доступ', 'Больше суток нет связи с разработчиком — обнови страницу позже.', a.code)
                 : a.state === 'no'
-                  ? notice('Доступ закрыт', 'Разработчик закрыл тебе «VERDICT Логи».')
+                  ? notice('Доступ закрыт', 'Разработчик закрыл тебе «VERDICT Логи». Чтобы открыть снова, отправь ему этот код.', a.code)
                   : notice('Доступ не выдан', 'Отправь этот код разработчику. Как только он откроет доступ, обнови страницу (до пары минут).', a.code);
     };
+    // проверка при возврате на вкладку: забранный доступ или новый набор срабатывают без ожидания 30 минут
+    let lastVis = Date.now();
+    if (ON_LOGS)
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && Date.now() - lastVis > 2 * 60e3) (lastVis = Date.now()), recheck(true);
+        });
     // на сайте логов сверяемся раз в 30 минут; в профилях форума — только при открытии
     const timer = ON_LOGS ? setInterval(() => recheck(true), 30 * 60e3) : 0;
     if (quick) setTimeout(() => recheck(true), 4000);
