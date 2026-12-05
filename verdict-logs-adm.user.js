@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.96
+// @version      1.2.97
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды) и подсчёт админ-действий за период, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -23,7 +23,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.96
+// @version      1.2.97
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды) и подсчёт админ-действий за период, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -40,7 +40,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.96';
+const VERSION = '1.2.97';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const BRAND = { version: VERSION, dev: { mail: MAIL } };
 
@@ -2438,9 +2438,9 @@ const Panel = {
           <div data-l="admed" hidden><div class="sub" style="padding:6px 0 4px">Ники администрации — по одному в строке. Ищутся «Ник_Фамилия», «Ник Фамилия» и «Ник.Фамилия».</div><textarea class="inp" data-a="admt"></textarea><div class="vdl-btns" style="margin-top:6px"><button class="btn" data-a="admr">По умолчанию</button><button class="btn pri" data-a="adms">Сохранить</button></div></div>
           ${kinds.length > 1 ? `<div class="chips">${kinds.map(x => `<span class="vdl-tag${S.off.has(x.k) ? ' off' : ''}" style="--c:${x.c}" data-sk="${x.k}">${x.name} · ${cnt(x.k)}</span>`).join('')}</div>` : ''}
           ${shown
-              .slice(0, 100)
+              .slice(0, S.lim || 100)
               .map(x => `<div class="vdl-sus-r" style="--c:${top(x).c}"><div class="m"><span>${fmtDate(x.r.time)}</span><span>${U.esc(catName(x.r))}</span>${x.with.length ? `<span style="color:#6cb6ff">с ${x.with.slice(0, 3).map(n => U.esc(n)).join(', ')}</span>` : ''}${kinds.length === 1 ? '' : `<span style="color:${top(x).c}">${top(x).name}</span>`}</div><div class="vdl-desc">${susMark(x.text, x.hits)}</div></div>`)
-              .join('')}${shown.length > 100 ? `<div class="sub" style="padding:6px 2px">Показаны 100 из ${shown.length}</div>` : ''}
+              .join('')}${shown.length > (S.lim || 100) ? `<div class="sub" style="padding:6px 2px">Показаны ${S.lim || 100} из ${shown.length} <button class="vdl-more-btn" data-a="susmore">ещё ${Math.min(200, shown.length - (S.lim || 100))}</button><button class="vdl-more-btn" data-a="susall">все</button></div>` : ''}
         </div>`;
     },
     susWire(box, d) {
@@ -2450,6 +2450,7 @@ const Panel = {
         const ta = box.querySelector('[data-a="talkall"]');
         if (ta) ta.onclick = () => ((S.talkAll = true), redraw());
         box.querySelectorAll('[data-sk]').forEach(t => (t.onclick = () => (S.off.has(t.dataset.sk) ? S.off.delete(t.dataset.sk) : S.off.add(t.dataset.sk), redraw())));
+        box.querySelectorAll('[data-a="susmore"], [data-a="susall"]').forEach(b => (b.onclick = () => ((S.lim = b.dataset.a === 'susall' ? 1e9 : (S.lim || 100) + 200), redraw())));
         const ed = box.querySelector('[data-l="admed"]');
         box.querySelector('[data-a="adml"]').onclick = () => {
             ed.hidden = !ed.hidden;
