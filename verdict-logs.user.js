@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.90
+// @version      1.2.91
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -23,7 +23,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.90
+// @version      1.2.91
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -40,7 +40,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.90';
+const VERSION = '1.2.91';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const BRAND = { version: VERSION, dev: { mail: MAIL } };
 
@@ -139,6 +139,9 @@ textarea.inp { height: auto; padding: 9px 12px; }
 const uiStyles = () => `<style>${BASE_CSS}</style>`;
 
 const ON_LOGS = location.hostname === 'logs.blackrussia.online';
+// сборка: full — всё; an — только Аналитика; adm — только Админ-действия (задаётся в build.sh)
+const EDITION = 'full';
+const HAS = { an: EDITION !== 'adm', adm: EDITION !== 'an', bot: EDITION === 'full', cmp: EDITION === 'full' };
 const CTX = { info: null, logsNick: '' };
 const API_PAGE = 50;
 
@@ -744,7 +747,7 @@ const LOGS_UI_CSS = `
 .vdl-jr-x { position: absolute; right: 6px; width: 24px; height: 24px; border: 0; border-radius: 6px; background: rgba(255,255,255,.08); color: var(--tx-2); cursor: pointer; display: grid; place-items: center; }
 .vdl-jr-x[hidden] { display: none; }
 .vdl-jr-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
-.vdl-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255,255,255,.03); color: var(--tx-2); font: 600 12px/1 inherit; cursor: pointer; }
+.vdl-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255,255,255,.03); color: var(--tx-2); font-weight: 600; font-size: 12px; line-height: 1; font-family: inherit; cursor: pointer; }
 .vdl-chip b { font-weight: 800; color: var(--tx-3); }
 .vdl-chip:hover { background: rgba(255,255,255,.07); }
 .vdl-chip.on { background: color-mix(in srgb, var(--acc) 22%, transparent); border-color: color-mix(in srgb, var(--acc) 55%, transparent); color: #fff; }
@@ -1761,6 +1764,7 @@ function runBtn(scrim, run, label) {
 const Panel = {
     // stack — поверх текущего окна (Админ-действия, Боты): закрыл — вернулся к нему
     open(mode, value = '', opts = {}) {
+        if (!HAS.an) return;
         // без новой проверки — возвращаем прежнее окно с отчётом (режим поиска — тот, что был)
         if (!value && this.scrim) {
             if (mode && this._setMode && mode !== this.mode) this._setMode(mode);
@@ -3275,6 +3279,7 @@ const AdminView = {
     },
 
     open(nick = '') {
+        if (!HAS.adm) return;
         // без нового ника — прежнее окно с подсчётом
         if (this.scrim && (!nick || nick === this._nick) && this._day === this.mskDay(Date.now())) return Layer.show(this.scrim);
         if (this.scrim) this.scrim.remove();
@@ -4273,6 +4278,7 @@ const CompareView = {
     MODES: [['nick', 'Ник'], ['id', 'ID'], ['ip', 'IP'], ['dev', 'Устройство']],
     STEP: 10,
     open() {
+        if (!HAS.cmp) return;
         if (this.scrim) return Layer.show(this.scrim);
         Layer.closeModals();
         this._gen = (this._gen || 0) + 1;
@@ -4737,6 +4743,7 @@ const BotView = {
         ['30 дней', () => [AdminView.dayStart(AdminView.mskDay(Date.now() - 29 * 864e5)), Date.now()]]
     ],
     open() {
+        if (!HAS.bot) return;
         if (this.scrim) return Layer.show(this.scrim);
         Layer.closeModals();
         this._gen = (this._gen || 0) + 1;
@@ -5507,11 +5514,23 @@ const LogsPage = {
         // кнопки — в шапке сайта рядом с «Black Log · сервер»; без шапки — внизу слева
         const head = (this.head = document.createElement('span'));
         head.className = 'vdl-head';
-        head.innerHTML = `<button type="button" class="vdl-hbtn" data-a="an" title="Аналитика по игроку, ID, IP и устройству">${icon('shield', 14)}<span class="lbl">Аналитика</span></button><button type="button" class="vdl-hbtn vdl-hadm" data-a="adm" title="Подсчёт админ-действий по нику администратора за период">${icon('lock', 14)}<span class="lbl">Админ-действия</span></button><button type="button" class="vdl-hbtn vdl-hbot" data-a="bot" title="Поиск ботов: реклама, аккаунты с одного IP, низкий уровень">${icon('bot', 14)}<span class="lbl">Боты</span></button><button type="button" class="vdl-hbtn vdl-hcmp" data-a="cmp" title="Сравнить двух игроков или админов: общие IP и устройства, расстояние между IP, передачи">${icon('users', 14)}<span class="lbl">Сравнение</span></button><button type="button" class="vdl-hbtn vdl-hcog" data-a="cog" title="Подсветка и оформление">${icon('spark', 14)}</button>`;
-        head.querySelector('[data-a="an"]').onclick = () => Panel.open();
-        head.querySelector('[data-a="adm"]').onclick = () => AdminView.open();
-        head.querySelector('[data-a="bot"]').onclick = () => BotView.open();
-        head.querySelector('[data-a="cmp"]').onclick = () => CompareView.open();
+        head.innerHTML = [
+            HAS.an && `<button type="button" class="vdl-hbtn" data-a="an" title="Аналитика по игроку, ID, IP и устройству">${icon('shield', 14)}<span class="lbl">Аналитика</span></button>`,
+            HAS.adm && `<button type="button" class="vdl-hbtn vdl-hadm" data-a="adm" title="Подсчёт админ-действий по нику администратора за период">${icon('lock', 14)}<span class="lbl">Админ-действия</span></button>`,
+            HAS.bot && `<button type="button" class="vdl-hbtn vdl-hbot" data-a="bot" title="Поиск ботов: реклама, аккаунты с одного IP, низкий уровень">${icon('bot', 14)}<span class="lbl">Боты</span></button>`,
+            HAS.cmp && `<button type="button" class="vdl-hbtn vdl-hcmp" data-a="cmp" title="Сравнить двух игроков или админов: общие IP и устройства, расстояние между IP, передачи">${icon('users', 14)}<span class="lbl">Сравнение</span></button>`,
+            `<button type="button" class="vdl-hbtn vdl-hcog" data-a="cog" title="Подсветка и оформление">${icon('spark', 14)}</button>`
+        ]
+            .filter(Boolean)
+            .join('');
+        const hb = (k, fn) => {
+            const b = head.querySelector(`[data-a="${k}"]`);
+            if (b) b.onclick = fn;
+        };
+        hb('an', () => Panel.open());
+        hb('adm', () => AdminView.open());
+        hb('bot', () => BotView.open());
+        hb('cmp', () => CompareView.open());
         head.querySelector('[data-a="cog"]').onclick = () => this.settings();
         this.placeHead();
         const st = document.createElement('style');
@@ -5536,7 +5555,8 @@ const LogsPage = {
 .vdl-wait-t { color: #eef0f4 !important; font: 800 22px/1.3 Inter, "Segoe UI", system-ui, sans-serif !important; letter-spacing: .06em; text-shadow: 0 0 26px color-mix(in srgb, ${acc} 70%, transparent), 0 2px 10px rgba(0,0,0,.6) !important; }
 .vdl-wait [class*="spin"], .vdl-wait [class*="load"], .vdl-wait svg { color: ${acc} !important; stroke: ${acc} !important; border-color: ${acc} !important; border-right-color: transparent !important; filter: drop-shadow(0 0 10px color-mix(in srgb, ${acc} 60%, transparent)); }
 .vdl-hl.vdl-solo { background: rgba(255,255,255,.13); box-shadow: inset 0 0 0 1px rgba(255,255,255,.3); }
-td[data-hk] { white-space: nowrap; }
+td[data-hk] { white-space: normal; }
+td[data-hk] .vdl-hl, td[data-hk] > a { white-space: nowrap; }
 td.vdl-uuid { font-size: 11px; white-space: nowrap; cursor: help; }
 .vdl-uuidv { display: inline-block; max-width: 92px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
 .vdl-hl { border-radius: 7px; padding: 2px 8px; font-weight: 600; transition: box-shadow .12s, filter .12s; }
@@ -5557,7 +5577,7 @@ tr.vdl-done { opacity: .45; }
 .vdl-fx-sec[hidden] { display: none; }
 .vdl-fx-t { font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: rgba(232,234,238,.7); margin-bottom: 6px; }
 .vdl-fx-row { display: flex; flex-wrap: wrap; gap: 6px; }
-.vdl-fx-row button { height: 28px; padding: 0 10px; border-radius: 8px; font: 600 12px/1 inherit; font-family: inherit; color: #e8eaee; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.05); cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vdl-fx-row button { height: 28px; padding: 0 10px; border-radius: 8px; font-weight: 600; font-size: 12px; line-height: 1; font-family: inherit; color: #e8eaee; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.05); cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vdl-fx-row button:hover { background: color-mix(in srgb, ${acc} 30%, transparent); border-color: color-mix(in srgb, ${acc} 55%, transparent); }
 .vdl-fx-row button.on { background: ${acc}; border-color: ${acc}; color: #1a1205; }
 .vdl-fx-row button.ghost { border-style: dashed; background: transparent; color: rgba(232,234,238,.7); }
@@ -5861,7 +5881,7 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
         const sec = document.querySelector('#log-filter-section');
         const wrap = sec && sec.parentElement;
         const root = document.documentElement;
-        const lim = w => Math.round(Math.max(300, Math.min(w, Math.min(1000, innerWidth * 0.65))));
+        const lim = w => Math.round(Math.max(300, Math.min(w, 1000, innerWidth * 0.65, innerWidth - 900)));
         if (!root.style.getPropertyValue('--vdl-fw')) {
             const w = Store.get('filterW', 0);
             if (w) root.style.setProperty('--vdl-fw', lim(w) + 'px');
@@ -6019,8 +6039,8 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
             'pl',
             ok
                 ? [
-                      btn('Аналитика', () => Panel.open('nick', nick), true),
-                      btn('Сравнить', () => {
+                      HAS.an && btn('Аналитика', () => Panel.open('nick', nick), true),
+                      HAS.cmp && btn('Сравнить', () => {
                           Store.set('cmpLast', Object.assign({}, Store.get('cmpLast', {}), { ma: 'nick', qa: nick, qb: '' }));
                           if (CompareView.scrim) {
                               CompareView.scrim.remove();
@@ -6028,11 +6048,11 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
                           }
                           CompareView.open();
                       }),
-                      btn('Админ-действия', () => AdminView.open(nick))
-                  ]
+                      HAS.adm && btn('Админ-действия', () => AdminView.open(nick), !HAS.an)
+                  ].filter(Boolean)
                 : [
-                      ...(IP_RE.test(ip) ? [btn('Аналитика по IP', () => Panel.open('ip', ip), true)] : []),
-                      ...(/^\d{2,}$/.test(pid) ? [btn('Аналитика по ID', () => Panel.open('id', pid), true)] : [])
+                      ...(HAS.an && IP_RE.test(ip) ? [btn('Аналитика по IP', () => Panel.open('ip', ip), true)] : []),
+                      ...(HAS.an && /^\d{2,}$/.test(pid) ? [btn('Аналитика по ID', () => Panel.open('id', pid), true)] : [])
                   ]
         );
         // только категории, которые есть в списке сайта
@@ -6249,6 +6269,8 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
                     td.dataset.hk = mode;
                     td.dataset.hv = val;
                     if (mode === 'nick') copyNick(td.querySelector('a') || td, val);
+                }
+                if (mode && HAS.an) {
                     const b = document.createElement('span');
                     b.className = 'vdl-mini';
                     b.title = { ip: 'Кто ещё заходил с этого IP', nick: 'IP и устройства игрока', dev: 'Кто ещё с этого устройства' }[mode];
@@ -6300,6 +6322,7 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
         this.botMarks();
     },
     botMarks() {
+        if (!HAS.bot) return;
         const c = Bots.cfg();
         if (!c.marks) return;
         const chosen = Bots.chats(c);
@@ -6519,6 +6542,7 @@ const TradeView = {
 
 const Profile = {
     start() {
+        if (!HAS.an) return;
         const wait = () => {
             const box = document.querySelector('.memberHeader-buttons');
             const name = document.querySelector('.memberHeader-name .username, .memberHeader h1 .username');

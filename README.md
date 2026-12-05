@@ -9,7 +9,11 @@
 - Обращения разработчику приходят в ту же таблицу с пометкой «VERDICT Логи».
 
 **Установка:** с установленным Tampermonkey открыть ссылку — он сам предложит «Установить»:
-https://raw.githubusercontent.com/Jeredpoi/BRr-Logs/main/verdict-logs.user.js
+- Полная: https://raw.githubusercontent.com/Jeredpoi/BRr-Logs/main/verdict-logs.user.js
+- Только Аналитика: https://raw.githubusercontent.com/Jeredpoi/BRr-Logs/main/verdict-logs-an.user.js
+- Только Админ-действия: https://raw.githubusercontent.com/Jeredpoi/BRr-Logs/main/verdict-logs-adm.user.js
+
+Ставить одну из трёх.
 
 Обновления приходят сами.
 В коде нет ключей и данных: всё, что он показывает, сайт логов отдаёт по входу самого человека.
