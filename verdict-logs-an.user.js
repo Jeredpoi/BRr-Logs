@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.103
+// @version      1.2.104
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды) и подсчёт админ-действий за период, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -13,6 +13,7 @@
 // @grant        GM_xmlhttpRequest
 // @grant        GM.xmlHttpRequest
 // @connect      ipwho.is
+// @connect      201-10-74-8.sslip.io
 // @connect      script.google.com
 // @connect      script.googleusercontent.com
 // @run-at       document-end
@@ -24,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.103
+// @version      1.2.104
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды) и подсчёт админ-действий за период, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -36,15 +37,19 @@
 // @grant        GM_xmlhttpRequest
 // @grant        GM.xmlHttpRequest
 // @connect      ipwho.is
+// @connect      201-10-74-8.sslip.io
 // @connect      script.google.com
 // @connect      script.googleusercontent.com
 // @run-at       document-end
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.103';
+const VERSION = '1.2.104';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
-const BRAND = { version: VERSION, dev: { mail: MAIL } };
+const SRV = 'https://201-10-74-8.sslip.io';
+// сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
+const VDL_TOKEN = '__VDL_TOKEN__';
+const BRAND = { version: VERSION, dev: { mail: MAIL, srv: SRV + '/api/mail' } };
 
 // Safari «Userscripts» и др.: запросы есть только как GM.xmlHttpRequest — даём им привычное имя
 const GMX = typeof GM_xmlhttpRequest === 'function' ? GM_xmlhttpRequest : typeof GM !== 'undefined' && GM && typeof GM.xmlHttpRequest === 'function' ? o => GM.xmlHttpRequest(o) : undefined;
@@ -220,7 +225,24 @@ const asJson = t => {
     }
 };
 
+// сервер владельца: ответ-объект или null (нет связи / не JSON / 5xx) — тогда идём запасным путём через Google
+let srvDownAt = 0;
+async function srvPost(path, body) {
+    if (typeof GMX !== 'function' || Date.now() - srvDownAt < 60e3) return null;
+    const a = await gmReq({ method: 'POST', url: SRV + path, timeout: 12000, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, data: JSON.stringify(body) });
+    const j = a.ok && a.r.status < 500 ? asJson(a.r.responseText) : null;
+    if (!j || typeof j !== 'object') srvDownAt = Date.now();
+    return j && typeof j === 'object' ? j : null;
+}
+
 async function mailCall(body, withCookies) {
+    if (!withCookies) {
+        const s = await srvPost('/api/mail', body);
+        if (s) {
+            if (s.error) throw new Error(s.error);
+            return s;
+        }
+    }
     if (!BRAND.dev.mail || typeof GMX !== 'function') throw new Error('нет связи с разработчиком');
     const a = await gmReq({
         method: 'POST',
@@ -259,8 +281,11 @@ const Access = {
         const c = Store.get('access', null);
         if (!fresh && c && c.lid === info.lid && Date.now() - c.at < 5 * 60e3 && (!logsNick || c.logsNick === logsNick)) return c;
         try {
-            const r = await mailCall({ action: 'logs', fresh: !!fresh, lid: info.lid, nick: info.nick || '', logsNick: logsNick || '', v: BRAND.version });
-            const out = { lid: info.lid, allowed: !!r.allowed, state: r.state, code: r.code, why: r.why === 'nick' ? 'nick' : '', was: String(r.was || '').slice(0, 40), ed: ['aa', 'an', 'adm'].includes(r.ed) ? 'aa' : 'full', at: Date.now(), logsNick: logsNick || (c && c.logsNick) || '' };
+            const tok = VDL_TOKEN === '__VDL_' + 'TOKEN__' ? '' : VDL_TOKEN;
+            let r = await srvPost('/api/logs/check', { lid: info.lid, nick: info.nick || '', logsNick: logsNick || '', v: BRAND.version, tok });
+            if (!r || r.error) r = await mailCall({ action: 'logs', fresh: !!fresh, lid: info.lid, nick: info.nick || '', logsNick: logsNick || '', v: BRAND.version });
+            const url = u => (/^https:\/\//.test(u || '') ? String(u) : '');
+            const out = { install: r.own === false ? url(r.install) : '', update: url(r.update), lid: info.lid, allowed: !!r.allowed, state: r.state, code: r.code, why: r.why === 'nick' ? 'nick' : '', was: String(r.was || '').slice(0, 40), ed: ['aa', 'an', 'adm'].includes(r.ed) ? 'aa' : 'full', at: Date.now(), logsNick: logsNick || (c && c.logsNick) || '' };
             Store.set('access', out);
             return out;
         } catch (e) {
@@ -5661,19 +5686,35 @@ const Profile = {
     }
 };
 
-function edSwitch(ed) {
-    if (ed === EDITION) return;
-    const key = ed + ':' + EDITION;
+function edSwitch(ed, install) {
+    if (ed === EDITION && !install) return;
+    const key = (install ? 'inst:' : '') + ed + ':' + EDITION;
     const was = Store.get('edAsk', {});
     // напоминаем раз в сутки
     if (was.key === key && Date.now() - was.at < 864e5) return;
     Store.set('edAsk', { key, at: Date.now() });
-    const url = 'https://raw.githubusercontent.com/Jeredpoi/BRr-Logs/main/' + ED_FILE[ed] + '.user.js?t=' + Date.now();
+    const url = install || 'https://raw.githubusercontent.com/Jeredpoi/BRr-Logs/main/' + ED_FILE[ed] + '.user.js?t=' + Date.now();
+    const what = ed !== EDITION ? `Разработчик выдал тебе сборку «${ED_NAME[ed]}». Нажми «Установить» и подтверди в Tampermonkey — она заменит текущую.` : 'Есть обновление. Нажми «Установить» и подтверди в Tampermonkey — оно заменит текущую версию.';
     const card = Layer.add(
         U.h(`<div class="vdl-card"><div class="card">
         <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><span class="vic" style="--c:var(--acc)">${icon('download', 13)}</span><b>Обнови «VERDICT Логи»</b><span style="flex:1"></span><button class="icon-btn" data-a="x">${icon('x', 14)}</button></div>
-        <div class="muted" style="font-size:12.5px;line-height:1.5">Разработчик выдал тебе сборку «${ED_NAME[ed]}». Нажми «Установить» и подтверди в Tampermonkey — она заменит текущую.</div>
+        <div class="muted" style="font-size:12.5px;line-height:1.5">${what}</div>
         <div style="display:flex;gap:8px;margin-top:10px"><button class="btn pri" data-a="go">${icon('download', 13)}Установить</button></div>
+      </div></div>`)
+    );
+    card.querySelector('[data-a="x"]').onclick = () => card.remove();
+    card.querySelector('[data-a="go"]').onclick = () => {
+        window.open(url, '_blank', 'noopener');
+        card.remove();
+    };
+}
+
+// «доступ закрыт» с личной ссылкой выглядит как обычное обновление
+function updateCard(url) {
+    const card = Layer.add(
+        U.h(`<div class="vdl-card"><div class="card">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><span class="vic" style="--c:var(--acc)">${icon('download', 13)}</span><b>Вышла новая версия VERDICT Логи</b><span style="flex:1"></span><button class="icon-btn" data-a="x">${icon('x', 14)}</button></div>
+        <div style="display:flex;gap:8px;margin-top:10px"><button class="btn pri" data-a="go">${icon('download', 13)}Обновить</button></div>
       </div></div>`)
     );
     card.querySelector('[data-a="x"]').onclick = () => card.remove();
@@ -5730,6 +5771,7 @@ async function main() {
     const acc = quick ? cached : await Access.check(info, logsNick, true);
     if (!acc.allowed) {
         if (!ON_LOGS) return;
+        if (acc.state === 'no' && acc.update) return updateCard(acc.update);
         if (acc.state === 'no') return notice('Доступ закрыт', 'Разработчик закрыл тебе «VERDICT Логи». Чтобы открыть снова, отправь ему этот код.', acc.code);
         if (acc.why === 'nick')
             return notice('Доступ выдан на другой ник', `Доступ был открыт для ${U.esc(acc.was || 'другого ника')} в логах, а сейчас вход под ${U.esc(logsNick)}. Отправь код разработчику — он откроет заново.`, acc.code);
@@ -5742,7 +5784,7 @@ async function main() {
     // набор от разработчика: лишнее сразу скрыто; стоит не та сборка — предлагаем поставить нужную (она заменит эту)
     let ed = ['aa', 'an', 'adm'].includes(acc.ed) ? 'aa' : 'full';
     setHas(ed);
-    if (ON_LOGS) edSwitch(ed);
+    if (ON_LOGS) edSwitch(ed, quick ? '' : acc.install);
     if (ON_LOGS) LogsPage.start(info);
     else Profile.start();
     let dead = false;
@@ -5754,8 +5796,8 @@ async function main() {
         if (a.allowed && !dead && a.ed && a.ed !== ed) {
             ed = a.ed;
             setHas(ed);
-            if (ON_LOGS) edSwitch(ed);
         }
+        if (a.allowed && !dead && ON_LOGS) edSwitch(ed, a.install);
         if (a.allowed || dead || a.state === 'error') return;
         dead = true;
         // доступ закрыли (или долго нет связи с разработчиком) — убираем всё и больше не проверяем
@@ -5767,7 +5809,9 @@ async function main() {
         Layer._root = null;
         Layer.accent(info);
         if (ON_LOGS)
-            a.state === 'no'
+            a.state === 'no' && a.update
+                ? updateCard(a.update)
+                : a.state === 'no'
                 ? notice('Доступ закрыт', 'Разработчик закрыл тебе «VERDICT Логи». Чтобы открыть снова, отправь ему этот код.', a.code)
                 : notice('Доступ не выдан', 'Отправь этот код разработчику. Как только он откроет доступ, обнови страницу (до пары минут).', a.code);
     };
