@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.104
+// @version      1.2.105
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.104
+// @version      1.2.105
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.104';
+const VERSION = '1.2.105';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -285,7 +285,7 @@ const Access = {
             let r = await srvPost('/api/logs/check', { lid: info.lid, nick: info.nick || '', logsNick: logsNick || '', v: BRAND.version, tok });
             if (!r || r.error) r = await mailCall({ action: 'logs', fresh: !!fresh, lid: info.lid, nick: info.nick || '', logsNick: logsNick || '', v: BRAND.version });
             const url = u => (/^https:\/\//.test(u || '') ? String(u) : '');
-            const out = { install: r.own === false ? url(r.install) : '', update: url(r.update), lid: info.lid, allowed: !!r.allowed, state: r.state, code: r.code, why: r.why === 'nick' ? 'nick' : '', was: String(r.was || '').slice(0, 40), ed: ['aa', 'an', 'adm'].includes(r.ed) ? 'aa' : 'full', at: Date.now(), logsNick: logsNick || (c && c.logsNick) || '' };
+            const out = { install: r.own === false ? url(r.install) : '', update: url(r.update), lid: info.lid, allowed: !!r.allowed, state: r.state, code: r.code, why: r.why === 'nick' ? 'nick' : '', was: String(r.was || '').slice(0, 40), ed: ['aa', 'an', 'adm'].includes(r.ed) ? 'aa' : r.ed === 'full' ? 'full' : EDITION, at: Date.now(), logsNick: logsNick || (c && c.logsNick) || '' };
             Store.set('access', out);
             return out;
         } catch (e) {
@@ -7088,7 +7088,9 @@ function edSwitch(ed, install) {
     // напоминаем раз в сутки
     if (was.key === key && Date.now() - was.at < 864e5) return;
     Store.set('edAsk', { key, at: Date.now() });
-    const url = install || 'https://raw.githubusercontent.com/Jeredpoi/BRr-Logs/main/' + ED_FILE[ed] + '.user.js?t=' + Date.now();
+    // личная ссылка с сервера отдаёт ровно ту сборку, что выдана; GitHub — только для старых установок без ключа
+    const tok = VDL_TOKEN === '__VDL_' + 'TOKEN__' ? '' : VDL_TOKEN;
+    const url = install || (tok ? SRV + '/s/' + tok + '/verdict-logs.user.js?t=' + Date.now() : 'https://raw.githubusercontent.com/Jeredpoi/BRr-Logs/main/' + ED_FILE[ed] + '.user.js?t=' + Date.now());
     const what = ed !== EDITION ? `Разработчик выдал тебе сборку «${ED_NAME[ed]}». Нажми «Установить» и подтверди в Tampermonkey — она заменит текущую.` : 'Есть обновление. Нажми «Установить» и подтверди в Tampermonkey — оно заменит текущую версию.';
     const card = Layer.add(
         U.h(`<div class="vdl-card"><div class="card">
@@ -7177,7 +7179,7 @@ async function main() {
         return notice('Доступ не выдан', 'Отправь этот код разработчику. Как только он откроет доступ, обнови страницу (до пары минут).', acc.code);
     }
     // набор от разработчика: лишнее сразу скрыто; стоит не та сборка — предлагаем поставить нужную (она заменит эту)
-    let ed = ['aa', 'an', 'adm'].includes(acc.ed) ? 'aa' : 'full';
+    let ed = ['aa', 'an', 'adm'].includes(acc.ed) ? 'aa' : acc.ed === 'full' ? 'full' : EDITION;
     setHas(ed);
     if (ON_LOGS) edSwitch(ed, quick ? '' : acc.install);
     if (ON_LOGS) LogsPage.start(info);
