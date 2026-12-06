@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.102
+// @version      1.2.103
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -24,7 +24,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.102
+// @version      1.2.103
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -42,7 +42,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.102';
+const VERSION = '1.2.103';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const BRAND = { version: VERSION, dev: { mail: MAIL } };
 
@@ -264,7 +264,8 @@ const Access = {
             Store.set('access', out);
             return out;
         } catch (e) {
-            if (c && c.lid === info.lid && c.allowed && Date.now() - c.at < 6 * 3600e3 && (!logsNick || c.logsNick === logsNick)) return c;
+            // нет связи с сервером — кому доступ уже выдан, продолжают работать сколько угодно: закрыть может только явный ответ «нет»
+            if (c && c.lid === info.lid && c.allowed && (!logsNick || c.logsNick === logsNick)) return Object.assign({}, c, { offline: true });
             return { allowed: false, state: 'error', why: e.message, code: info.lid.slice(0, 8).toUpperCase() };
         }
     }
@@ -7150,7 +7151,7 @@ async function main() {
             setHas(ed);
             if (ON_LOGS) edSwitch(ed);
         }
-        if (a.allowed || dead || (a.state === 'error' && (Store.get('access', {}).at || 0) > Date.now() - 864e5)) return;
+        if (a.allowed || dead || a.state === 'error') return;
         dead = true;
         // доступ закрыли (или долго нет связи с разработчиком) — убираем всё и больше не проверяем
         clearInterval(timer);
@@ -7161,11 +7162,9 @@ async function main() {
         Layer._root = null;
         Layer.accent(info);
         if (ON_LOGS)
-            a.state === 'error'
-                ? notice('Не проверить доступ', 'Больше суток нет связи с разработчиком — обнови страницу позже.', a.code)
-                : a.state === 'no'
-                  ? notice('Доступ закрыт', 'Разработчик закрыл тебе «VERDICT Логи». Чтобы открыть снова, отправь ему этот код.', a.code)
-                  : notice('Доступ не выдан', 'Отправь этот код разработчику. Как только он откроет доступ, обнови страницу (до пары минут).', a.code);
+            a.state === 'no'
+                ? notice('Доступ закрыт', 'Разработчик закрыл тебе «VERDICT Логи». Чтобы открыть снова, отправь ему этот код.', a.code)
+                : notice('Доступ не выдан', 'Отправь этот код разработчику. Как только он откроет доступ, обнови страницу (до пары минут).', a.code);
     };
     // проверка при возврате на вкладку: забранный доступ или новый набор срабатывают без ожидания 30 минут
     let lastVis = Date.now();
