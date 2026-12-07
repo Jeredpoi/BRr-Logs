@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.106
+// @version      1.2.107
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.106
+// @version      1.2.107
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.106';
+const VERSION = '1.2.107';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -746,6 +746,15 @@ const LOGS_UI_CSS = `
 .vdl-sum .k { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.03); }
 .vdl-sum .k small { display: block; font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--tx-3); }
 .vdl-sum .k b { font-size: 20px; color: var(--acc); }
+.vdl-xfs { margin: 0 0 10px; padding: 4px 10px; border-radius: 12px; background: color-mix(in srgb, #f5a524 6%, transparent); border: 1px solid color-mix(in srgb, #f5a524 22%, transparent); }
+.vdl-xf > summary { list-style: none; cursor: pointer; }
+.vdl-xf > summary::-webkit-details-marker { display: none; }
+.vdl-xf:last-child > summary { border-bottom: 0; }
+.vdl-xf[open] > summary { border-bottom: 1px solid var(--line); }
+.vdl-xf .ttl b { margin: 0 2px; }
+.vdl-xf-b .o, .vdl-xf[open] .vdl-xf-b .c { display: none; }
+.vdl-xf[open] .vdl-xf-b .o { display: inline; }
+.vdl-xf-r { padding-left: 14px; }
 .vdl-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 9px 4px; border-bottom: 1px solid var(--line); }
 .vdl-row:last-child { border-bottom: 0; }
 .vdl-row.ac-aim { background: color-mix(in srgb, #e5484d 13%, transparent); box-shadow: inset 3px 0 0 #e5484d; border-radius: 8px; }
@@ -2356,6 +2365,32 @@ const Panel = {
             return XF.test(t) ? (t.match(NICK_RE) || []).find(n => lk.has(n.toLowerCase()) && !self.has(n.toLowerCase())) : undefined;
         };
         const xfer = ops.filter(x => xferOf(x.r));
+        // трансферы по твинкам: все переводы (часто много мелких) складываются, список — по кнопке
+        const xg = new Map();
+        xfer.forEach(x => {
+            const n = xferOf(x.r),
+                k = n.toLowerCase();
+            const g = xg.get(k) || { nick: n, out: 0, inc: 0, list: [], first: Infinity, last: 0 };
+            if (x.a < 0) g.out -= x.a;
+            else g.inc += x.a;
+            g.list.push(x);
+            g.first = Math.min(g.first, x.t);
+            g.last = Math.max(g.last, x.t);
+            xg.set(k, g);
+        });
+        const xGroups = [...xg.values()].sort((p, q) => q.out + q.inc - (p.out + p.inc));
+        this._xfOpen = this._xfOpen || new Set();
+        const xfHtml = xGroups.length
+            ? `<div class="vdl-xfs"><div class="sub" style="padding:4px 2px 6px">Трансферы на связанные аккаунты · ${fmtNum(xGroups.reduce((a, g) => a + g.out, 0))} ушло${xGroups.some(g => g.inc) ? ` · ${fmtNum(xGroups.reduce((a, g) => a + g.inc, 0))} пришло` : ''}</div>${xGroups
+                  .map(
+                      g => `<details class="vdl-xf" data-xf="${U.esc(g.nick.toLowerCase())}"${this._xfOpen.has(g.nick.toLowerCase()) ? ' open' : ''}><summary class="vdl-row"><div class="main"><div class="ttl"><span class="vdl-tag" style="--c:#f5a524">трансфер</span><b>${U.esc(g.nick)}</b><span class="vdl-tag">${g.list.length} ${plural(g.list.length, 'перевод', 'перевода', 'переводов')}</span>${g.out ? `<span class="vdl-neg">→ ${fmtNum(g.out)}</span>` : ''}${g.inc ? ` <span class="vdl-pos">← ${fmtNum(g.inc)}</span>` : ''}</div><div class="sub">${fmtSpan(g.first, g.last)}</div></div><span class="btn vdl-xf-b">${icon('eye', 13)}<span class="o">Скрыть</span><span class="c">Показать</span></span></summary>${g.list
+                          .slice()
+                          .sort((p, q) => q.t - p.t)
+                          .map(x => `<div class="vdl-row vdl-xf-r"><div class="main"><div class="ttl"><span class="${x.a < 0 ? 'vdl-neg' : 'vdl-pos'}">${fmtMoney(x.a)}</span></div><div class="sub">${fmtDate(x.t)} · ${U.esc(moneyText(String(x.r.transaction_desc || '').slice(0, 160)))}</div></div></div>`)
+                          .join('')}</details>`
+                  )
+                  .join('')}</div>`
+            : '';
         // доходы и расходы по категориям
         const byCat = sign => {
             const m = new Map();
@@ -2390,7 +2425,7 @@ const Panel = {
             <div class="k"><small>Итог по операциям</small><b class="${cls(inc + exp)}">${ops.length ? fmtMoney(inc + exp) : '—'}</b></div>
             <div class="k"><small>${d.capped && Api.order === 'time' ? 'Баланс в конце загруженного' : 'Баланс сейчас'}</small><b>${b1 ? fmtNum(b1.b) : '—'}</b>${b0 && b0 !== b1 && !d.capped ? `<small>в начале периода ${fmtNum(b0.start)}</small>` : ''}</div>
           </div>
-          ${xfer.length ? `<div class="sub" style="padding:0 2px 8px">Трансферы: ${xfer.length}, сумма ${fmtNum(xfer.reduce((s, x) => s + Math.abs(x.a), 0))}</div>` : ''}
+          ${xfHtml}
           ${ops.length ? '' : '<div class="sub" style="padding:0 2px 8px">Денежных операций за период нет (или сайт не отдаёт сумму)</div>'}
           ${cIn.length ? `<div class="sub" style="padding:8px 2px 2px">Откуда приходили деньги</div>${bars(cIn, 'vdl-pos')}` : ''}
           ${cOut.length ? `<div class="sub" style="padding:8px 2px 2px">На что уходили</div>${bars(cOut, 'vdl-neg')}` : ''}
@@ -2404,6 +2439,7 @@ const Panel = {
             this.renderMoney(box, d);
             if (sc) sc.scrollTop = top;
         };
+        box.querySelectorAll('details.vdl-xf').forEach(el => el.addEventListener('toggle', () => (el.open ? this._xfOpen.add(el.dataset.xf) : this._xfOpen.delete(el.dataset.xf))));
         box.querySelectorAll('[data-mv]').forEach(
             b =>
                 (b.onclick = () => {
