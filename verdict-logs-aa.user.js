@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.105
+// @version      1.2.106
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды) и подсчёт админ-действий за период, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.105
+// @version      1.2.106
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды) и подсчёт админ-действий за период, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.105';
+const VERSION = '1.2.106';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -1816,6 +1816,24 @@ const conn = rows => {
     const c = rows.filter(r => /подключ/i.test(r.transaction_desc || ''));
     return c.length ? c : rows;
 };
+// возможный чужой вход: устройство, которое появилось уже после устоявшейся истории входов с основного
+// и с которого заходили заметно реже; основное — с которого больше всего входов. Только по записям входа.
+function newDevices(con, devs) {
+    if (devs.length < 2 || con.length < 4) return [];
+    const main = devs[0];
+    if (main.n < 3) return [];
+    const total = devs.reduce((a, g) => a + g.n, 0);
+    const mainTimes = con.filter(r => devOf(r) === main.k).map(r => new Date(r.time).getTime()).filter(Boolean);
+    return devs
+        .slice(1)
+        .map(g => {
+            const before = mainTimes.filter(t => t < g.first).length;
+            const rows = con.filter(r => devOf(r) === g.k);
+            return Object.assign(g, { before, mainFirst: main.first, ips: [...new Set(rows.map(r => r.player_ip).filter(Boolean))] });
+        })
+        .filter(g => g.first && g.first > main.first && g.before >= 3 && g.n <= Math.max(3, total * 0.35))
+        .sort((a, b) => b.last - a.last);
+}
 // сессии игрока из логов подключений: пары подключился/отключился
 function sessionsOf(rows) {
     const ev = rows
@@ -2110,6 +2128,7 @@ const Panel = {
               ${note ? `<div class="muted" style="font-size:12px;margin-bottom:10px">${U.esc(note)}${inMore ? `<button class="btn" data-a="inmore" style="height:24px;margin-left:6px">${icon('download', 12)}Загрузить ещё</button><button class="btn" data-a="inmore" data-all="1" style="height:24px;margin-left:6px">${icon('download', 12)}Загрузить всё</button>` : ''}</div>` : ''}
               <div class="seg vdl-tabs" data-g="tab"><button data-v="in">${icon('shield', 13)}Заходы</button><button data-v="money">${icon('download', 13)}Доходы</button><button data-v="act">${icon('spark', 13)}Активность</button><button data-v="tr">${icon('eye', 13)}Трейды</button><button data-v="ac">${icon('shield', 13)}Античит</button><button data-v="links">${icon('search', 13)}Связи</button><button data-v="pun">${icon('lock', 13)}Наказания</button></div>
               <div data-tab="in">
+                <div class="sec" data-sus hidden><h4>Возможно чужой вход</h4><div class="card" data-l="sus"></div></div>
                 <div class="sec"><h4>С чего заходил (платформа)</h4><div class="card" data-l="plat"></div></div>
                 <div class="sec" ${ips.length ? '' : 'hidden'}><h4>IP-адреса игрока</h4><div class="card" data-l="ips"></div></div>
                 <div class="sec" ${devs.length ? '' : 'hidden'}><h4>Устройства (APPMDID)</h4><div class="card" data-l="devs"></div></div>
@@ -2139,6 +2158,8 @@ const Panel = {
             const ld = o.querySelector('[data-l="devs"]');
             devs.forEach(g => (g.plat = [...new Set(rows.filter(r => devOf(r) === g.k).map(platOf).filter(Boolean))].join(', ')));
             devs.slice(0, 15).forEach(g => ld.appendChild(this.devRow(g, nick)));
+            // возможно чужой вход: новое устройство и/или другая страна (страна — по IP, сравниваем с основной)
+            if (con !== rows || rows.some(r => /подключ/i.test(r.transaction_desc || ''))) this.foreign(o, con, devs, ips, nick);
             // сессии
             const ses = sessionsOf(rows);
             const full = ses.filter(x => x.start && x.end);
@@ -2171,9 +2192,9 @@ const Panel = {
             const tabs = o.querySelector('[data-g="tab"]');
             // load — первая загрузка, draw — отрисовка, more — следующие страницы (share — вкладка на тех же данных)
             const T = {
-                money: { load: bg => this.loadAll(base, gen, bg), draw: (box, d) => this.renderMoney(box, d), more: d => this.moreAll(base, gen, d), share: 'act' },
+                money: { load: async bg => (await this.linked(nick, ids, ips, devs, base, gen, bg)) && this.loadAll(base, gen, bg), draw: (box, d) => this.renderMoney(box, d), more: d => this.moreAll(base, gen, d), share: 'act' },
                 act: { load: bg => this.loadAll(base, gen, bg), draw: (box, d) => this.renderCats(box, d), more: d => this.moreAll(base, gen, d), share: 'money' },
-                tr: { load: bg => this.loadTrades(sel, gen, base, bg), draw: (box, l) => this.renderTrades(box, l), more: l => this.moreTrades(l, gen) },
+                tr: { load: async bg => (await this.linked(nick, ids, ips, devs, base, gen, bg)) && this.loadTrades(sel, gen, base, bg), draw: (box, l) => this.renderTrades(box, l), more: l => this.moreTrades(l, gen) },
                 ac: { load: bg => this.loadAc(sel, gen, base, bg), draw: (box, d) => this.renderAc(box, d), more: d => this.moreAc(d, gen) },
                 links: { load: bg => this.loadLinks(nick, ids, ips, devs, base, gen, bg), draw: (box, d) => this.renderLinks(box, d), more: d => d },
                 pun: { load: bg => this.loadPun(nick, base, gen, bg), draw: (box, d) => this.renderPun(box, d), more: d => d }
@@ -2327,6 +2348,14 @@ const Panel = {
         const toWhom = r => (String(r.transaction_desc || '').match(NICK_RE) || []).find(n => !self.has(n.toLowerCase()));
         const givesAll = ops.filter(x => x.a < 0 && GIVE_RE.test(String(x.r.transaction_desc || '')) && toWhom(x.r)).sort((a, b) => b.t - a.t);
         const gives = givesAll.slice(0, V.gives);
+        // передачи связанным аккаунтам: запись про передачу («передал / получил…») и ник из связей
+        const lk = this.linkNicks();
+        const XF = /передал|передач|перев[её]л|получил|отдал|отправил|подарил/i;
+        const xferOf = r => {
+            const t = String(r.transaction_desc || '');
+            return XF.test(t) ? (t.match(NICK_RE) || []).find(n => lk.has(n.toLowerCase()) && !self.has(n.toLowerCase())) : undefined;
+        };
+        const xfer = ops.filter(x => xferOf(x.r));
         // доходы и расходы по категориям
         const byCat = sign => {
             const m = new Map();
@@ -2361,12 +2390,13 @@ const Panel = {
             <div class="k"><small>Итог по операциям</small><b class="${cls(inc + exp)}">${ops.length ? fmtMoney(inc + exp) : '—'}</b></div>
             <div class="k"><small>${d.capped && Api.order === 'time' ? 'Баланс в конце загруженного' : 'Баланс сейчас'}</small><b>${b1 ? fmtNum(b1.b) : '—'}</b>${b0 && b0 !== b1 && !d.capped ? `<small>в начале периода ${fmtNum(b0.start)}</small>` : ''}</div>
           </div>
+          ${xfer.length ? `<div class="sub" style="padding:0 2px 8px">Трансферы: ${xfer.length}, сумма ${fmtNum(xfer.reduce((s, x) => s + Math.abs(x.a), 0))}</div>` : ''}
           ${ops.length ? '' : '<div class="sub" style="padding:0 2px 8px">Денежных операций за период нет (или сайт не отдаёт сумму)</div>'}
           ${cIn.length ? `<div class="sub" style="padding:8px 2px 2px">Откуда приходили деньги</div>${bars(cIn, 'vdl-pos')}` : ''}
           ${cOut.length ? `<div class="sub" style="padding:8px 2px 2px">На что уходили</div>${bars(cOut, 'vdl-neg')}` : ''}
           ${cInAll.length > 6 || cOutAll.length > 6 ? moreB('cats', V.cats ? 'Свернуть категории' : `Все категории (${cInAll.length + cOutAll.length})`) : ''}
-          ${gives.length ? `<div class="sub" style="padding:10px 2px 2px">Передал другим игрокам</div>${gives.map(x => `<div class="vdl-row m-give"><div class="main"><div class="ttl"><span class="vdl-neg">${fmtMoney(x.a)}</span><span class="vdl-tag" style="--c:#f5a524">→ ${U.esc(toWhom(x.r))}</span></div><div class="sub">${fmtDate(x.t)} · ${U.esc(moneyText(String(x.r.transaction_desc || '').slice(0, 160)))}</div></div></div>`).join('')}${givesAll.length > gives.length ? moreB('gives', `Показать ещё (осталось ${givesAll.length - gives.length})`) : ''}` : ''}
-          ${ops.length ? `<div class="sub" style="padding:10px 2px 6px">Все операции · ${flt.length}</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px">${seg('f', [['all', 'Все'], ['in', 'Пришло'], ['out', 'Ушло']])}${seg('sort', [['big', 'Крупные'], ['new', 'Новые'], ['old', 'Старые']])}</div>${big.slice(0, V.n).map(x => `<div class="vdl-row"><div class="main"><div class="ttl"><span class="${cls(x.a)}">${fmtMoney(x.a)}</span><span class="vdl-tag">${U.esc(catLabel(x.r.category_id, d.rows).name)}</span></div><div class="sub">${fmtDate(x.t)} · ${U.esc(moneyText(String(x.r.transaction_desc || '').slice(0, 160)))}</div></div></div>`).join('')}${big.length > V.n ? moreB('ops', `Показать ещё 50 (осталось ${big.length - V.n})`) + moreB('opsall', 'Показать все') : ''}` : ''}
+          ${gives.length ? `<div class="sub" style="padding:10px 2px 2px">Передал другим игрокам</div>${gives.map(x => `<div class="vdl-row m-give"><div class="main"><div class="ttl"><span class="vdl-neg">${fmtMoney(x.a)}</span><span class="vdl-tag" style="--c:#f5a524">→ ${U.esc(toWhom(x.r))}</span>${xferOf(x.r) ? '<span class="vdl-tag" style="--c:#f5a524">трансфер</span>' : ''}</div><div class="sub">${fmtDate(x.t)} · ${U.esc(moneyText(String(x.r.transaction_desc || '').slice(0, 160)))}</div></div></div>`).join('')}${givesAll.length > gives.length ? moreB('gives', `Показать ещё (осталось ${givesAll.length - gives.length})`) : ''}` : ''}
+          ${ops.length ? `<div class="sub" style="padding:10px 2px 6px">Все операции · ${flt.length}</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px">${seg('f', [['all', 'Все'], ['in', 'Пришло'], ['out', 'Ушло']])}${seg('sort', [['big', 'Крупные'], ['new', 'Новые'], ['old', 'Старые']])}</div>${big.slice(0, V.n).map(x => `<div class="vdl-row"><div class="main"><div class="ttl"><span class="${cls(x.a)}">${fmtMoney(x.a)}</span><span class="vdl-tag">${U.esc(catLabel(x.r.category_id, d.rows).name)}</span>${xferOf(x.r) ? '<span class="vdl-tag" style="--c:#f5a524">трансфер</span>' : ''}</div><div class="sub">${fmtDate(x.t)} · ${U.esc(moneyText(String(x.r.transaction_desc || '').slice(0, 160)))}</div></div></div>`).join('')}${big.length > V.n ? moreB('ops', `Показать ещё 50 (осталось ${big.length - V.n})`) + moreB('opsall', 'Показать все') : ''}` : ''}
           ${this.capNote(d)}`;
         const redraw = () => {
             // перерисовка не сбрасывает прокрутку окна
@@ -2595,7 +2625,7 @@ const Panel = {
         };
     },
     // ---- «Связи»: кто ещё заходил с IP и устройств игрока; у каждого — заблокирован ли ----
-    async loadLinks(nick, ids, ips, devs, base, gen, bg) {
+    async findLinked(nick, ids, ips, devs, base, gen, bg) {
         const range = { time__gte: base.time__gte, time__lte: base.time__lte };
         const alive = () => gen === this._gen;
         const say = t => this.fgOk(gen, bg) && this.prog(t);
@@ -2625,8 +2655,33 @@ const Panel = {
             const r = await Api.all({ category_id__exact: 38, transaction_desc__ilike: `%${g.k}%`, ...range }, 3, null, null, alive, 0, { bg });
             r.filter(x => devOf(x) === g.k).forEach(x => add(x, 'устройство ' + (g.k.length > 12 ? g.k.slice(0, 12) + '…' : g.k)));
         }
-        // заблокированы ли: записи блокировок с ником за полгода (до 25 аккаунтов)
         const list = [...found.values()].sort((a, b) => b.via.size - a.via.size || b.n - a.n);
+        return { nick, list, ips: topIps.length, devs: topDevs.length };
+    },
+    // связанные аккаунты — считаются один раз на отчёт и кэшируются: их берут «Связи», а «Доходы» и «Трейды» помечают ими передачи
+    linked(nick, ids, ips, devs, base, gen, bg) {
+        if (!this._linked || this._linked.gen !== gen) {
+            const L = { gen, set: null };
+            L.p = this.findLinked(nick, ids, ips, devs, base, gen, bg).then(f => {
+                if (f) L.set = new Set(f.list.map(g => g.nick.toLowerCase()));
+                return f;
+            });
+            L.p.catch(() => this._linked === L && (this._linked = null));
+            this._linked = L;
+        }
+        return this._linked.p;
+    },
+    // ники связанных аккаунтов текущего отчёта (пусто, пока не посчитаны)
+    linkNicks() {
+        return (this._linked && this._linked.gen === this._gen && this._linked.set) || new Set();
+    },
+    async loadLinks(nick, ids, ips, devs, base, gen, bg) {
+        const f = await this.linked(nick, ids, ips, devs, base, gen, bg);
+        if (!f) return null;
+        const alive = () => gen === this._gen;
+        const say = t => this.fgOk(gen, bg) && this.prog(t);
+        const list = f.list;
+        // заблокированы ли: записи блокировок с ником за полгода (до 25 аккаунтов)
         const blk = AdminView.resolve().filter(x => ['block', 'super'].includes(x.k) && x.id);
         const since = new Date(Math.min(Date.parse(range.time__gte), Date.now() - 180 * 864e5)).toISOString();
         for (const [i, g] of list.slice(0, 25).entries()) {
@@ -2638,7 +2693,7 @@ const Panel = {
             g.checked = true;
         }
         if (this.fgOk(gen, bg)) this.prog('');
-        return { nick, list, ips: topIps.length, devs: topDevs.length, blk: blk.map(x => x.name) };
+        return { nick, list, ips: f.ips, devs: f.devs, blk: blk.map(x => x.name) };
     },
     renderLinks(box, d) {
         if (!d) return;
@@ -2654,7 +2709,7 @@ const Panel = {
                               : g.checked
                                 ? '<span class="vdl-tag" style="--c:#2fbf71">не заблокирован</span>'
                                 : ''
-                      }${g.via.size > 1 ? `<span class="vdl-tag" style="--c:#f5a524">совпадений: ${g.via.size}</span>` : ''}${g.ids.size ? `<span class="vdl-tag">ID ${U.esc([...g.ids].join(', '))}</span>` : ''}</div><div class="sub">${U.esc([...g.via].join(' · '))} · последний вход ${fmtDate(g.last)}</div></div><div class="vdl-btns"><button class="btn" data-an="${U.esc(g.nick)}">${icon('search', 13)}Игрок</button></div></div>`
+                      }${g.via.size > 1 ? `<span class="vdl-tag" style="--c:#f5a524">совпадений: ${g.via.size}</span>` : ''}${g.ids.size ? `<span class="vdl-tag">ID ${U.esc([...g.ids].join(', '))}</span>` : ''}</div><div class="sub">${U.esc([...g.via].join(' · '))}${g.last ? ' · последний вход ' + fmtDate(g.last) : ''}</div></div><div class="vdl-btns"><button class="btn" data-an="${U.esc(g.nick)}">${icon('search', 13)}Игрок</button></div></div>`
                   )
                   .join('')
             : '<div class="vdl-row"><div class="main sub">С IP и устройств игрока за период других аккаунтов не было</div></div>';
@@ -3005,6 +3060,8 @@ const Panel = {
             const others = [...new Set(rows.map(r => r.player_name).filter(n => n && n.toLowerCase() !== me))];
             const gave = rows.some(r => String(r.player_name || '').toLowerCase() === me && GIVE_RE.test(String(r.transaction_desc || '')));
             g.gave = gave;
+            const lk = this.linkNicks();
+            g.xfer = others.some(n => lk.has(n.toLowerCase()));
             const lines = rows
                 .slice(0, 8)
                 .map(r => {
@@ -3024,15 +3081,27 @@ const Panel = {
         // крупный трейд (деньгами от порога «bigTrade», как в «Сравнении») — красная полоса и сумма тегом
         const BIG = +Store.get('bigTrade', 1000000) || 1000000;
         const row = g => {
+            const bodyHtml = body(g, g.full || g.rows);
             const sum = (g.full || g.rows).reduce((a, r) => a + rowMoney(r), 0);
             const big = sum >= BIG;
-            return `<div class="vdl-row${big ? ' tr-big' : ''}${g.gave ? ' tr-give' : ''}" data-tr="${g.id}"><div class="main"><div class="ttl">Трейд #${g.id}${status(g.full || g.rows)}${big ? `<span class="vdl-tag big" style="--c:#e5484d">крупный: ${fmtNum(sum)}</span>` : ''}${g.gave ? '<span class="vdl-tag" style="--c:#f5a524">отдал</span>' : ''}<span class="vdl-tag">${fmtDate(g.last)}</span></div><div data-l="tb">${body(g, g.full || g.rows)}</div></div><div class="vdl-btns"><button class="btn" data-tid="${g.id}">${icon('eye', 13)}Открыть</button></div></div>`;
+            return `<div class="vdl-row${big ? ' tr-big' : ''}${g.gave ? ' tr-give' : ''}" data-tr="${g.id}"><div class="main"><div class="ttl">Трейд #${g.id}${status(g.full || g.rows)}${big ? `<span class="vdl-tag big" style="--c:#e5484d">крупный: ${fmtNum(sum)}</span>` : ''}${g.gave ? '<span class="vdl-tag" style="--c:#f5a524">отдал</span>' : ''}${g.xfer ? '<span class="vdl-tag" style="--c:#f5a524">трансфер</span>' : ''}<span class="vdl-tag">${fmtDate(g.last)}</span></div><div data-l="tb">${bodyHtml}</div></div><div class="vdl-btns"><button class="btn" data-tid="${g.id}">${icon('eye', 13)}Открыть</button></div></div>`;
+        };
+        // сводка по трейдам с связанными аккаунтами (обновляется, когда подгрузилась вторая сторона)
+        const xsum = () => {
+            const xs = list.filter(g => g.xfer);
+            const el = box.querySelector('[data-xsum]');
+            if (el)
+                el.innerHTML = xs.length
+                    ? `<div class="sub" style="padding:0 2px 8px">Трансферы: ${xs.length}, сумма ${fmtNum(xs.reduce((a, g) => a + Math.abs((g.full || g.rows).reduce((s, r) => s + rowMoney(r), 0)), 0))}</div>`
+                    : '';
         };
         box.innerHTML =
+            '<div data-xsum></div>' +
             (list.length ? list.map(row).join('') : '<div class="vdl-row"><div class="main sub">Трейдов за период нет</div></div>') +
             (list.capped ? `<div class="sub" style="padding:8px 2px">${list.length} ${plural(list.length, 'трейд', 'трейда', 'трейдов')} — ${Api.order === 'time' ? 'первые' : 'последние'} за период, есть ещё${this.moreBtn()}</div>` : '');
         const bind = () => box.querySelectorAll('[data-tid]').forEach(b => (b.onclick = () => TradeView.open(b.dataset.tid)));
         bind();
+        xsum();
         // полные записи (и вторая сторона) — для первых 15 трейдов, по одному запросу
         const gen = this._gen;
         (async () => {
@@ -3047,6 +3116,7 @@ const Panel = {
                     if (el) {
                         el.outerHTML = row(g);
                         bind();
+                        xsum();
                     }
                 } catch {
                     return;
@@ -3159,8 +3229,86 @@ const Panel = {
         };
         return r;
     },
+    async foreign(o, con, devs, ips, nick) {
+        const sec = o.querySelector('[data-sus]'),
+            box = o.querySelector('[data-l="sus"]');
+        if (!sec || !box) return;
+        const fresh = newDevices(con, devs);
+        // основная страна — по числу входов с IP (берём самые частые IP и все IP новых устройств)
+        const list = [...new Set(ips.slice(0, 12).map(g => g.k).concat(...fresh.map(g => g.ips)))];
+        const geo = new Map();
+        await Promise.all(list.map(ip => Geo.get(ip).then(x => x && x.country && geo.set(ip, x)).catch(() => null)));
+        if (!o.isConnected) return;
+        const byC = new Map();
+        let known = 0;
+        ips.forEach(g => {
+            const x = geo.get(g.k);
+            if (!x) return;
+            known += g.n;
+            byC.set(x.country, (byC.get(x.country) || 0) + g.n);
+        });
+        const top = [...byC].sort((a, b) => b[1] - a[1])[0];
+        const home = top && known >= 3 && top[1] / known >= 0.6 ? top[0] : '';
+        const flagOf = c => ([...geo.values()].find(x => x.country === c) || {}).flag || '';
+        const away = ip => {
+            const x = geo.get(ip);
+            return home && x && x.country !== home ? x : null;
+        };
+        const items = [];
+        fresh.forEach(g => {
+            const far = g.ips.map(away).filter(Boolean);
+            const vpn = g.ips.some(ip => (geo.get(ip) || {}).host);
+            items.push({ t: g.last, dev: g, far, vpn });
+        });
+        // входы с основного устройства, но из другой страны
+        if (home)
+            ips.forEach(g => {
+                const x = away(g.k);
+                if (!x) return;
+                const onDev = con.filter(r => r.player_ip === g.k).map(devOf);
+                if (fresh.some(d => onDev.includes(d.k))) return;
+                items.push({ t: g.last, ip: g, far: [x], vpn: !!x.host });
+            });
+        if (!items.length) return;
+        this.report.sus = items.length;
+        const tag = (t, c) => `<span class="vdl-tag" style="--c:${c}">${t}</span>`;
+        const farTag = far => (far.length ? tag(`${U.esc(far[0].flag || '')} ${U.esc(far[0].country)}${far.length > 1 ? ' и др.' : ''}`, '#e5484d') : '');
+        const homeTxt = home ? ` · обычно: ${U.esc(flagOf(home))} ${U.esc(home)}` : '';
+        items.sort((a, b) => b.t - a.t).forEach(it => {
+            if (it.dev) {
+                const g = it.dev;
+                const r = U.h(`<div><div class="vdl-row">
+                  <div class="main"><div class="ttl">${tag('новое устройство', '#f5a524')}<span class="vdl-mono">${U.esc(g.k.length > 24 ? g.k.slice(0, 24) + '…' : g.k)}</span>${tag(g.n + ' ' + plural(g.n, 'вход', 'входа', 'входов'), '#a970ff')}${farTag(it.far)}${it.vpn ? tag('хостинг / VPN?', '#e5484d') : ''}</div>
+                    <div class="sub">впервые ${fmtDate(g.first)}${g.n > 1 ? ', последний ' + fmtDate(g.last) : ''} · до этого ${g.before} ${plural(g.before, 'вход', 'входа', 'входов')} с основного устройства (с ${fmtDate(g.mainFirst)})${homeTxt}</div></div>
+                  <div class="vdl-btns"><button class="btn" data-a="who">${icon('search', 13)}Кто ещё с устройства</button></div>
+                </div><div class="vdl-more" hidden></div></div>`);
+                r.querySelector('[data-a="who"]').onclick = async e => {
+                    const btn = e.currentTarget;
+                    btn.disabled = true;
+                    btn.disabled = await this.byDev(g.k, r.querySelector('.vdl-more'), nick);
+                };
+                box.appendChild(r);
+                const row = o.querySelector(`[data-dev="${CSS.escape(g.k)}"] .ttl`);
+                if (row) row.insertAdjacentHTML('beforeend', tag('новое', '#f5a524'));
+            } else {
+                const g = it.ip;
+                const r = U.h(`<div><div class="vdl-row">
+                  <div class="main"><div class="ttl">${tag('другая страна', '#e5484d')}<span class="vdl-mono">${U.esc(g.k)}</span>${tag(g.n + ' ' + plural(g.n, 'вход', 'входа', 'входов'), '#a970ff')}${farTag(it.far)}${it.vpn ? tag('хостинг / VPN?', '#e5484d') : ''}</div>
+                    <div class="sub">${fmtSpan(g.first, g.last)} · с основного устройства${homeTxt}</div></div>
+                  <div class="vdl-btns"><button class="btn" data-a="who">${icon('search', 13)}Кто ещё с этого IP</button></div>
+                </div><div class="vdl-more" hidden></div></div>`);
+                r.querySelector('[data-a="who"]').onclick = async e => {
+                    const btn = e.currentTarget;
+                    btn.disabled = true;
+                    btn.disabled = await this.byIp(g.k, r.querySelector('.vdl-more'), nick);
+                };
+                box.appendChild(r);
+            }
+        });
+        sec.hidden = false;
+    },
     devRow(g, nick) {
-        const r = U.h(`<div><div class="vdl-row">
+        const r = U.h(`<div data-dev="${U.esc(g.k)}"><div class="vdl-row">
           <div class="main"><div class="ttl">${platTag(g.plat)}<span class="vdl-mono">${U.esc(g.k.length > 28 ? g.k.slice(0, 28) + '…' : g.k)}</span><span class="vdl-tag" style="--c:#a970ff">${g.n} ${plural(g.n, 'вход', 'входа', 'входов')}</span></div>
             <div class="sub">${fmtSpan(g.first, g.last)}${g.plat ? ' · ' + U.esc(g.plat) : ''}</div></div>
           <div class="vdl-btns"><button class="btn" data-a="who">${icon('search', 13)}Кто ещё с устройства</button></div>
@@ -4012,7 +4160,8 @@ const AdminView = {
             return h >= WORK[0] && h < WORK[1];
         };
         const esc = x => String(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        const mark = (txt, q) => (q ? U.esc(txt).replace(new RegExp(esc(U.esc(q)), 'gi'), m => `<mark>${m}</mark>`) : U.esc(txt));
+        // подсветка по сырому тексту: поиск «amp»/«lt» не ломает сущности &amp; и т.п.
+        const mark = (txt, q) => (q ? String(txt).split(new RegExp(`(${esc(q)})`, 'gi')).map((p, i) => (i % 2 ? `<mark>${U.esc(p)}</mark>` : U.esc(p))).join('') : U.esc(txt));
         const drawList = () => {
             // в «Всё от админа» те же сообщения в слежке приходят сами — помечаем их по периодам слежки
             if (J.src === 'all' && J.allRows && !J._specMarked) {
