@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.108
+// @version      1.2.109
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды) и подсчёт админ-действий за период, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.108
+// @version      1.2.109
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды) и подсчёт админ-действий за период, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.108';
+const VERSION = '1.2.109';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -1259,6 +1259,8 @@ const Api = {
         out.capped = false;
         const ms = r => Date.parse(r && r.time);
         let n = cur ? cur.n || 0 : 0;
+        // откуда начинать заново обычным листанием: с начала или (для «Загрузить ещё») после уже загруженного
+        const n0 = n;
         for (let i = 0; i < maxPages; i++) {
             if (alive && !alive()) {
                 if (i > 0 || cur) out.capped = true;
@@ -1272,6 +1274,12 @@ const Api = {
                 if (!e.noAccess) throw e;
                 out.noAccess = true;
                 break;
+            }
+            // курсор верен, только если сайт отдаёт записи строго по возрастанию времени. Порядок другой — всё заново обычным листанием:
+            // иначе одни и те же записи качаются по кругу (так было: десятки тысяч «действий»)
+            const sorted = d.every((r, j) => j === 0 || ms(d[j - 1]) <= ms(r)) && d.every(r => Number.isFinite(ms(r)));
+            if (!sorted) {
+                return this.all(params, maxPages, onPage, null, alive, n0, Object.assign({}, opt, { noCursor: true }));
             }
             let skip = 0;
             if (cur) {
@@ -1296,6 +1304,8 @@ const Api = {
             }
             const t = ms(d[d.length - 1]);
             if (!Number.isFinite(t)) break;
+            // курсор не сдвинулся вперёд — тоже обычным листанием заново
+            if (cur && t < cur.t) return this.all(params, maxPages, onPage, null, alive, n0, Object.assign({}, opt, { noCursor: true }));
             cur = { t, k: d.filter(r => ms(r) === t).length, n };
             if (i === maxPages - 1) out.capped = true;
         }
