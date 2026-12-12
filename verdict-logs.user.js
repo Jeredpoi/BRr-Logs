@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.109
+// @version      1.2.110
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.109
+// @version      1.2.110
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.109';
+const VERSION = '1.2.110';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -1194,7 +1194,7 @@ const Api = {
         }
         if (!Array.isArray(d)) throw new Error('сайт логов ответил не списком');
         this.learnOff(q, d);
-        d.forEach(r => r && (r.time = normTime(r.time)));
+        d.forEach(r => r && ((r._t0 = r.time), (r.time = normTime(r.time))));
         if (this.gap > this.BASE_GAP) this.gap = Math.max(this.BASE_GAP, Math.round(this.gap * 0.95));
         return d;
     },
@@ -1211,7 +1211,7 @@ const Api = {
     // opt.strict — листать до пустой страницы: короткая страница посреди списка (сайт не всегда отдаёт limit целиком)
     // не обрывает подсчёт; для админ-действий, где важна каждая запись
     async all(params, maxPages, onPage, first, alive, from = 0, opt = {}) {
-        if (opt.strict && !opt.noCursor && params.time__gte && !first && (from === 0 || (from && typeof from === 'object'))) return this.allByTime(params, maxPages, onPage, alive, from || null, opt);
+        if (opt.strict && !first && (from === 0 || (from && typeof from === 'object'))) return this.allStrict(params, maxPages, onPage, alive, from || null, opt);
         if (from && typeof from === 'object') from = from.n || 0;
         const out = [];
         out.capped = false;
@@ -1251,65 +1251,81 @@ const Api = {
         out.next = off;
         return out;
     },
-    // листание курсором по времени (для подсчётов, где важна каждая запись): следующая страница — с времени последней записи,
-    // уже взятые записи этой секунды пропускаются. Сайт дописывает логи в базу с задержкой, пачками — при листании по offset
-    // вставка посреди периода сдвигает страницы, и записи считаются дважды (или теряются)
-    async allByTime(params, maxPages, onPage, alive, cur, opt = {}) {
+    // строгий подсчёт (админ-действия): листание по offset с нахлёстом. Следующая страница запрашивается на OV записей раньше
+    // и стыкуется с концом предыдущей по самим записям. Сайт дописывает логи в базу с задержкой, пачками: вставка посреди периода
+    // сдвигает страницы — без стыковки записи считаются дважды. Не зависит ни от порядка выдачи сайта, ни от часового пояса
+    OV: 20,
+    rowKey: r => r ? `${r._t0 != null ? r._t0 : r.time}|${r.category_id}|${r.player_name}|${r.player_id}|${r.transaction_desc}` : '',
+    async allStrict(params, maxPages, onPage, alive, from, opt = {}) {
         const out = [];
         out.capped = false;
-        const ms = r => Date.parse(r && r.time);
-        let n = cur ? cur.n || 0 : 0;
-        // откуда начинать заново обычным листанием: с начала или (для «Загрузить ещё») после уже загруженного
-        const n0 = n;
+        let off = from ? from.n || 0 : 0;
+        // ключи последних записей уже взятого (для «Загрузить ещё» — из прошлого вызова)
+        let tail = from && Array.isArray(from.tail) ? from.tail.slice() : [];
         for (let i = 0; i < maxPages; i++) {
             if (alive && !alive()) {
-                if (i > 0 || cur) out.capped = true;
+                if (i > 0 || off) out.capped = true;
                 break;
             }
-            const p = cur ? Object.assign({}, params, { time__gte: new Date(cur.t).toISOString() }) : params;
-            let d;
-            try {
-                d = await this.page(p, 0, opt.bg);
-            } catch (e) {
-                if (!e.noAccess) throw e;
-                out.noAccess = true;
-                break;
-            }
-            // курсор верен, только если сайт отдаёт записи строго по возрастанию времени. Порядок другой — всё заново обычным листанием:
-            // иначе одни и те же записи качаются по кругу (так было: десятки тысяч «действий»)
-            const sorted = d.every((r, j) => j === 0 || ms(d[j - 1]) <= ms(r)) && d.every(r => Number.isFinite(ms(r)));
-            if (!sorted) {
-                return this.all(params, maxPages, onPage, null, alive, n0, Object.assign({}, opt, { noCursor: true }));
-            }
-            let skip = 0;
-            if (cur) {
-                // сайт понял время иначе (первая запись раньше курсора) — дальше обычным листанием с того же места
-                if (d.length && !(ms(d[0]) >= cur.t - 1000)) {
-                    const rest = await this.all(params, maxPages - i, onPage && ((pg, k, dd) => onPage(i + pg, out.length + k, dd)), null, alive, n, Object.assign({}, opt, { noCursor: true }));
-                    out.push(...rest);
-                    out.capped = rest.capped;
-                    out.noAccess = rest.noAccess;
-                    out.next = rest.next;
-                    return out;
+            const ov = Math.min(this.OV, tail.length, off);
+            const want = tail.slice(-ov);
+            const last = want[want.length - 1];
+            // где в странице кончается уже взятое: последняя взятая запись, перед которой по порядку стоят остальные записи хвоста
+            // (между ними могут вклиниться дописанные позже — они раньше уже пройденного места и в счёт не идут, как и при одном проходе)
+            const find = keys => {
+                const fits = q => {
+                    let p = q - 1;
+                    for (let x = want.length - 2; x >= 0; x--) {
+                        while (p >= 0 && keys[p] !== want[x]) p--;
+                        if (p < 0) return false;
+                        p--;
+                    }
+                    return true;
+                };
+                for (let q = ov - 1; q < keys.length; q++) if (keys[q] === last && fits(q)) return q;
+                return -1;
+            };
+            const get = async at => {
+                try {
+                    return await this.page(params, at, opt.bg);
+                } catch (e) {
+                    if (!e.noAccess) throw e;
+                    out.noAccess = true;
+                    return null;
                 }
-                while (skip < cur.k && skip < d.length && ms(d[skip]) === cur.t) skip++;
+            };
+            let at = off - ov;
+            let d = await get(at);
+            if (!d) break;
+            let start = ov;
+            if (ov) {
+                let j = find(d.map(this.rowKey));
+                // дописали больше страницы — стык уехал дальше: ищем ещё до 5 страниц вперёд (с тем же нахлёстом)
+                let d2 = d,
+                    at2 = at;
+                for (let t = 0; j < 0 && t < 5 && d2.length > ov; t++) {
+                    at2 += d2.length - ov;
+                    d2 = await get(at2);
+                    if (!d2) break;
+                    j = find(d2.map(this.rowKey));
+                    if (j >= 0) (d = d2), (at = at2);
+                }
+                if (out.noAccess) break;
+                // не нашли (записи удалили или сайт перемешал) — как обычный offset с первой страницы
+                start = j < 0 ? ov : j + 1;
             }
-            const rows = skip ? d.slice(skip) : d;
+            const rows = d.slice(start);
             out.push(...rows);
-            n += rows.length;
             if (onPage) onPage(i + 1, out.length, rows);
+            off = at + d.length;
+            tail = tail.concat(rows.map(this.rowKey)).slice(-this.OV);
             if (!rows.length) {
-                cur = null;
+                // пустая страница (или в ней только уже взятое) — конец
                 break;
             }
-            const t = ms(d[d.length - 1]);
-            if (!Number.isFinite(t)) break;
-            // курсор не сдвинулся вперёд — тоже обычным листанием заново
-            if (cur && t < cur.t) return this.all(params, maxPages, onPage, null, alive, n0, Object.assign({}, opt, { noCursor: true }));
-            cur = { t, k: d.filter(r => ms(r) === t).length, n };
             if (i === maxPages - 1) out.capped = true;
         }
-        out.next = cur || n;
+        out.next = { n: off, tail };
         return out;
     },
     range(days) {
@@ -3702,7 +3718,7 @@ const COUNT_TYPES = [
     { k: 'pun', name: 'Другие наказания', re: { test: t => !!punType(t) } }
 ];
 // «Работа с жалобами» — из «Жалоб/Вопросов»: только «закрыл обращение» и PM игроку; взял в работу, мут репорта и ответы — не в счёт
-const COUNT_REP = /закрыл\s+обращение|^PM\s+для/i;
+const COUNT_REP = /тип:\s*закрыта\.\s*причина:[^.]*закрыл\s+обращение|^PM\s+для/i;
 const AdminView = {
     // номера категорий, вписанные вручную: { act: '70', … }
     ids() {
