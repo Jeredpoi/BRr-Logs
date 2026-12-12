@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.107
+// @version      1.2.108
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды) и подсчёт админ-действий за период, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.107
+// @version      1.2.108
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды) и подсчёт админ-действий за период, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.107';
+const VERSION = '1.2.108';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -168,9 +168,11 @@ const ON_LOGS = location.hostname === 'logs.blackrussia.online';
 const EDITION = 'aa';
 // что открыто: пересечение сборки и набора, который разработчик выдал этой установке (колонка «набор»)
 const HAS = {};
+// нет прав на админ-категории логов (они с ЗК администрации) и человек согласился скрыть то, что без них не работает
+let ADM_HIDE = false;
 const setHas = (ed = 'full') => {
     const all = EDITION === 'full' && ed === 'full';
-    Object.assign(HAS, { an: true, adm: true, bot: all, cmp: all });
+    Object.assign(HAS, { an: true, adm: !ADM_HIDE, bot: all, cmp: all });
 };
 setHas();
 const ED_FILE = { full: 'verdict-logs', aa: 'verdict-logs-aa' };
@@ -1209,6 +1211,8 @@ const Api = {
     // opt.strict — листать до пустой страницы: короткая страница посреди списка (сайт не всегда отдаёт limit целиком)
     // не обрывает подсчёт; для админ-действий, где важна каждая запись
     async all(params, maxPages, onPage, first, alive, from = 0, opt = {}) {
+        if (opt.strict && !opt.noCursor && params.time__gte && !first && (from === 0 || (from && typeof from === 'object'))) return this.allByTime(params, maxPages, onPage, alive, from || null, opt);
+        if (from && typeof from === 'object') from = from.n || 0;
         const out = [];
         out.capped = false;
         let off = from,
@@ -1245,6 +1249,57 @@ const Api = {
             if (i === maxPages - 1 && (opt.strict || !size || d.length >= size)) out.capped = true;
         }
         out.next = off;
+        return out;
+    },
+    // листание курсором по времени (для подсчётов, где важна каждая запись): следующая страница — с времени последней записи,
+    // уже взятые записи этой секунды пропускаются. Сайт дописывает логи в базу с задержкой, пачками — при листании по offset
+    // вставка посреди периода сдвигает страницы, и записи считаются дважды (или теряются)
+    async allByTime(params, maxPages, onPage, alive, cur, opt = {}) {
+        const out = [];
+        out.capped = false;
+        const ms = r => Date.parse(r && r.time);
+        let n = cur ? cur.n || 0 : 0;
+        for (let i = 0; i < maxPages; i++) {
+            if (alive && !alive()) {
+                if (i > 0 || cur) out.capped = true;
+                break;
+            }
+            const p = cur ? Object.assign({}, params, { time__gte: new Date(cur.t).toISOString() }) : params;
+            let d;
+            try {
+                d = await this.page(p, 0, opt.bg);
+            } catch (e) {
+                if (!e.noAccess) throw e;
+                out.noAccess = true;
+                break;
+            }
+            let skip = 0;
+            if (cur) {
+                // сайт понял время иначе (первая запись раньше курсора) — дальше обычным листанием с того же места
+                if (d.length && !(ms(d[0]) >= cur.t - 1000)) {
+                    const rest = await this.all(params, maxPages - i, onPage && ((pg, k, dd) => onPage(i + pg, out.length + k, dd)), null, alive, n, Object.assign({}, opt, { noCursor: true }));
+                    out.push(...rest);
+                    out.capped = rest.capped;
+                    out.noAccess = rest.noAccess;
+                    out.next = rest.next;
+                    return out;
+                }
+                while (skip < cur.k && skip < d.length && ms(d[skip]) === cur.t) skip++;
+            }
+            const rows = skip ? d.slice(skip) : d;
+            out.push(...rows);
+            n += rows.length;
+            if (onPage) onPage(i + 1, out.length, rows);
+            if (!rows.length) {
+                cur = null;
+                break;
+            }
+            const t = ms(d[d.length - 1]);
+            if (!Number.isFinite(t)) break;
+            cur = { t, k: d.filter(r => ms(r) === t).length, n };
+            if (i === maxPages - 1) out.capped = true;
+        }
+        out.next = cur || n;
         return out;
     },
     range(days) {
@@ -2135,7 +2190,7 @@ const Panel = {
                 <div class="k"><small>ID игрока</small><b style="font-size:15px" class="vdl-copyid" data-v="${U.esc(ids.join(', '))}">${U.esc(ids.join(', ') || '—')}</b></div>
               </div>
               ${note ? `<div class="muted" style="font-size:12px;margin-bottom:10px">${U.esc(note)}${inMore ? `<button class="btn" data-a="inmore" style="height:24px;margin-left:6px">${icon('download', 12)}Загрузить ещё</button><button class="btn" data-a="inmore" data-all="1" style="height:24px;margin-left:6px">${icon('download', 12)}Загрузить всё</button>` : ''}</div>` : ''}
-              <div class="seg vdl-tabs" data-g="tab"><button data-v="in">${icon('shield', 13)}Заходы</button><button data-v="money">${icon('download', 13)}Доходы</button><button data-v="act">${icon('spark', 13)}Активность</button><button data-v="tr">${icon('eye', 13)}Трейды</button><button data-v="ac">${icon('shield', 13)}Античит</button><button data-v="links">${icon('search', 13)}Связи</button><button data-v="pun">${icon('lock', 13)}Наказания</button></div>
+              <div class="seg vdl-tabs" data-g="tab"><button data-v="in">${icon('shield', 13)}Заходы</button><button data-v="money">${icon('download', 13)}Доходы</button><button data-v="act">${icon('spark', 13)}Активность</button><button data-v="tr">${icon('eye', 13)}Трейды</button><button data-v="ac">${icon('shield', 13)}Античит</button>${ADM_HIDE ? '' : `<button data-v="links">${icon('search', 13)}Связи</button><button data-v="pun">${icon('lock', 13)}Наказания</button>`}</div>
               <div data-tab="in">
                 <div class="sec" data-sus hidden><h4>Возможно чужой вход</h4><div class="card" data-l="sus"></div></div>
                 <div class="sec"><h4>С чего заходил (платформа)</h4><div class="card" data-l="plat"></div></div>
@@ -2208,6 +2263,7 @@ const Panel = {
                 links: { load: bg => this.loadLinks(nick, ids, ips, devs, base, gen, bg), draw: (box, d) => this.renderLinks(box, d), more: d => d },
                 pun: { load: bg => this.loadPun(nick, base, gen, bg), draw: (box, d) => this.renderPun(box, d), more: d => d }
             };
+            if (ADM_HIDE) delete T.links, delete T.pun;
             const boxOf = t => o.querySelector(`[data-tab="${t}"] .card`);
             const paint = (t, box, d) => {
                 if (gen !== this._gen || !d) return;
@@ -3166,7 +3222,8 @@ const Panel = {
             if (!IP_RE.test(ip)) throw new Error('это не IP-адрес');
             // вложенная проверка — за период отчёта, своя — за выбранный сейчас
             const days = into && this.report ? this.report.days : this.days;
-            const rows = await this.ipRows(ip, (p, n) => this.prog(`IP ${ip}: страница ${p}, записей ${n}…`), days);
+            const pr = this.nestedStart(into, `Ищу, кто ещё заходил с IP ${ip}`);
+            const rows = await this.ipRows(ip, (p, n) => pr(`IP ${ip}: страница ${p}, записей ${n}…`), days);
             this.prog('');
             const nicks = group(conn(rows), r => r.player_name);
             if (into) return this.stale() ? undefined : this.fillMore(into, nicks, except, 'IP', ip);
@@ -3201,10 +3258,11 @@ const Panel = {
         dev = (String(dev).match(DEV_RE) || [, String(dev)])[1].trim();
         return this.run(async () => {
             const days = into && this.report ? this.report.days : this.days;
+            const pr = this.nestedStart(into, 'Ищу, кто ещё заходил с этого устройства');
             const rows = await Api.all(
                 Object.assign({ category_id__exact: 38, transaction_desc__ilike: `%${dev}%` }, Period.range(days)),
                 6,
-                (p, n) => this.prog(`Устройство: страница ${p}, записей ${n}…`),
+                (p, n) => pr(`Устройство: страница ${p}, записей ${n}…`),
                 null,
                 this.alive()
             );
@@ -3364,6 +3422,18 @@ const Panel = {
         r.querySelector('[data-a="nick"]').onclick = () => this.open('nick', g.k);
         return r;
     },
+    // вложенный поиск («Кто ещё…») начался: уведомление внизу и ход поиска прямо под кнопкой
+    nestedStart(into, text) {
+        if (!into) return t => this.prog(t);
+        toast(text + '…', 'info');
+        into.hidden = false;
+        into.innerHTML = '<div class="sub" style="margin:4px 0" data-wait>Ищу…</div>';
+        return t => {
+            this.prog(t);
+            const w = into.querySelector('[data-wait]');
+            if (w) w.textContent = t || 'Ищу…';
+        };
+    },
     fillMore(box, nicks, except, what, key) {
         box.hidden = false;
         const own = (this.report && this.report.idSet) || new Set();
@@ -3373,6 +3443,9 @@ const Panel = {
             ? `<div class="sub" style="margin:2px 0 4px"><span class="vdl-tag" style="--c:#f5a524">возможные твинки: ${others.length}</span></div>`
             : `<div class="sub" style="margin:4px 0">С этого ${what === 'IP' ? 'IP' : 'устройства'} за ${Period.label((this.report && this.report.days) || this.days)} заходил только ${U.esc(except)}</div>`;
         others.forEach(g => box.appendChild(this.nickRow(g)));
+        const src = what === 'IP' ? 'IP ' + key : 'устройство';
+        Notify.done(this.scrim, 'Поиск готов', `${src}: ${others.length ? 'возможные твинки — ' + others.length : 'больше никого'}`);
+        toast(`${src}: ${others.length ? 'возможные твинки — ' + others.length : 'больше никого'}`, 'ok');
     },
 
     // кнопка «скопировать» у каждого раздела отчёта: текст раздела строками, без кнопок и служебного
@@ -4636,6 +4709,63 @@ const Rail = {
 };
 
 // общее окно «Настройки» (шестерёнка в шапке): вкладки, всё сохраняется сразу при изменении
+// доступ к админ-категориям логов: проверяется после обновления скрипта (и раз в 12 часов). Нет доступа — предлагаем скрыть
+// «Админ-действия», «Связи» и «Наказания»; сравнение тогда считает обоих игроками
+const AdmGate = {
+    hidden: () => Store.get('admHide', false) === true,
+    // админ-категории точно недоступны (или скрыты) — их не запрашиваем
+    none() {
+        const s = Store.get('admAccess', null);
+        return ADM_HIDE || !!(s && s.ok === false);
+    },
+    apply() {
+        ADM_HIDE = this.hidden();
+        HAS.adm = !ADM_HIDE;
+        const b = LogsPage.head && LogsPage.head.querySelector('[data-a="adm"]');
+        if (b) b.style.display = ADM_HIDE ? 'none' : '';
+    },
+    set(v) {
+        Store.set('admHide', !!v);
+        this.apply();
+    },
+    async probe() {
+        const act = (AdminView.resolve().find(x => x.k === 'act' && x.id) || { id: '41' }).id;
+        const now = Date.now();
+        try {
+            await Api.page({ category_id__exact: act, time__gte: new Date(now - 60e3).toISOString(), time__lte: new Date(now).toISOString() }, 0, () => true);
+            return true;
+        } catch (e) {
+            return e.noAccess ? false : null;
+        }
+    },
+    async check() {
+        const st = Store.get('admAccess', null);
+        if (st && st.v === VERSION && Date.now() - st.at < 12 * 3600e3) return;
+        const ok = await this.probe();
+        if (ok == null) return;
+        Store.set('admAccess', { v: VERSION, ok, at: Date.now() });
+        if (ok && this.hidden()) {
+            this.set(false);
+            toast('Появился доступ к админ-категориям логов — «Админ-действия» снова видны');
+        } else if (!ok && !this.hidden() && Store.get('admAsked', '') !== VERSION) this.ask();
+    },
+    ask() {
+        Store.set('admAsked', VERSION);
+        const t = U.h(`<div class="toast" style="flex-direction:column;align-items:stretch;gap:8px;max-width:360px">
+            <div style="display:flex;gap:10px;align-items:center"><span class="vic" style="--c:#f5a524">${icon('lock', 13)}</span><span>Нет доступа к админ-категориям логов</span></div>
+            <div class="sub" style="font-weight:500;font-size:12px;opacity:.8">Скрыть «Админ-действия», а в аналитике «Связи» и «Наказания»? Вернуть можно в настройках.</div>
+            <div style="display:flex;gap:6px;justify-content:flex-end"><button class="btn" data-a="keep">Оставить</button><button class="btn pri" data-a="hide">Скрыть</button></div></div>`);
+        const done = () => t.remove();
+        t.querySelector('[data-a="keep"]').onclick = done;
+        t.querySelector('[data-a="hide"]').onclick = () => {
+            this.set(true);
+            done();
+            toast('Скрыто. Вернуть — в настройках, вкладка «Вид»');
+        };
+        Layer.root().querySelector('.toasts').appendChild(t);
+    }
+};
+
 const SettingsUI = {
     tabs() {
         return [
@@ -4688,6 +4818,7 @@ const SettingsUI = {
           ${this.chk('data-money', 'Деньги с разделителями (1 000 000)', c.money)}
           ${this.chk('data-rail', 'Большая полоса прокрутки', Store.get('rail', true))}
           ${this.chk('data-nav', 'Кнопки ⤓ / Вперёд в шапке таблицы', Store.get('navBtns', true))}
+          ${this.chk('data-admhide', 'Скрыть «Админ-действия», «Связи» и «Наказания»', AdmGate.hidden(), (Store.get('admAccess', null) || {}).ok === false ? '<span class="sub" style="margin-left:auto">нет доступа к админ-категориям</span>' : '')}
         </div>`;
     },
     viewBind(root) {
@@ -4707,6 +4838,7 @@ const SettingsUI = {
             Store.set('navBtns', e.target.checked);
             LogsPage.navBtns();
         };
+        root.querySelector('[data-admhide]').onchange = e => AdmGate.set(e.target.checked);
     },
     // ---- Подсветка
     mark() {
@@ -4853,7 +4985,7 @@ const LogsPage = {
         head.className = 'vdl-head';
         head.innerHTML = [
             HAS.an && `<button type="button" class="vdl-hbtn" data-a="an" title="Аналитика по игроку, ID, IP и устройству">${icon('shield', 14)}<span class="lbl">Аналитика</span></button>`,
-            HAS.adm && `<button type="button" class="vdl-hbtn vdl-hadm" data-a="adm" title="Подсчёт админ-действий по нику администратора за период">${icon('lock', 14)}<span class="lbl">Админ-действия</span></button>`,
+            `<button type="button" class="vdl-hbtn vdl-hadm" data-a="adm" title="Подсчёт админ-действий по нику администратора за период">${icon('lock', 14)}<span class="lbl">Админ-действия</span></button>`,
             HAS.bot && `<button type="button" class="vdl-hbtn vdl-hbot" data-a="bot" title="Поиск ботов: реклама, аккаунты с одного IP, низкий уровень">${icon('bot', 14)}<span class="lbl">Боты</span></button>`,
             HAS.cmp && `<button type="button" class="vdl-hbtn vdl-hcmp" data-a="cmp" title="Сравнить двух игроков или админов: общие IP и устройства, расстояние между IP, передачи">${icon('users', 14)}<span class="lbl">Сравнение</span></button>`,
             `<button type="button" class="vdl-hbtn vdl-hcog" data-a="cog" title="Настройки">${icon('spark', 14)}</button>`
@@ -5970,10 +6102,15 @@ async function main() {
     }
     // набор от разработчика: лишнее сразу скрыто; стоит не та сборка — предлагаем поставить нужную (она заменит эту)
     let ed = ['aa', 'an', 'adm'].includes(acc.ed) ? 'aa' : acc.ed === 'full' ? 'full' : EDITION;
+    ADM_HIDE = AdmGate.hidden();
     setHas(ed);
     if (ON_LOGS) edSwitch(ed, quick ? '' : acc.install);
     if (ON_LOGS) LogsPage.start(info);
     else Profile.start();
+    if (ON_LOGS) {
+        AdmGate.apply();
+        setTimeout(() => AdmGate.check().catch(() => {}), 2500);
+    }
     let dead = false;
     const recheck = async fresh => {
         if (dead) return;
@@ -6008,8 +6145,8 @@ async function main() {
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible' && Date.now() - lastVis > 2 * 60e3) (lastVis = Date.now()), recheck(true);
         });
-    // на сайте логов сверяемся раз в 30 минут; в профилях форума — только при открытии
-    const timer = ON_LOGS ? setInterval(() => recheck(true), 30 * 60e3) : 0;
+    // на сайте логов сверяемся раз в 4 минуты — заодно сервер видит, что человек сейчас в логах (панель «онлайн»); в профилях форума — только при открытии
+    const timer = ON_LOGS ? setInterval(() => recheck(true), 4 * 60e3) : 0;
     if (quick) setTimeout(() => recheck(true), 4000);
 }
 
