@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.121
+// @version      1.2.122
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.121
+// @version      1.2.122
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.121';
+const VERSION = '1.2.122';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -3985,20 +3985,27 @@ const AdminView = {
             // Мероприятия администрации (телепорт на МП, победа, выход) пишутся в «Награды и календарь» (7) — берём их тоже
             let events = [],
                 evErr = '';
-            const evSrc = [{ id: evCat.id, q: {} }, { id: '7', q: { transaction_desc__ilike: '%мероприят%' } }].filter(c => !ready.some(x => String(x.id) === String(c.id)));
+            // и прогул рабочего времени: казино (3), работы (4), компьютерный клуб (в «Охота, рыбалка, клуб» — 15)
+            const evSrc = [
+                { id: evCat.id, q: {}, n: 'Ивенты' },
+                { id: '7', q: { transaction_desc__ilike: '%мероприят%' }, n: 'Мероприятия', re: /мероприят/i },
+                { id: '3', q: {}, n: 'Казино', re: /^(?!.*(принял|уволил) игрока)/i },
+                { id: '4', q: {}, n: 'Работы' },
+                { id: '15', q: { transaction_desc__ilike: '%компьютерный клуб%' }, n: 'Компьютерный клуб', re: /компьютерный клуб/i }
+            ].filter(c => !ready.some(x => String(x.id) === String(c.id)));
             for (const c of evSrc) {
                 try {
-                    const r = await Api.all({ player_name__exact: nick, category_id__exact: c.id, ...c.q, ...range }, 20, (p, n) => this.prog(`Ивенты: страница ${p}, записей ${n}…`, gen), null, alive, 0, { strict: true });
+                    const r = await Api.all({ player_name__exact: nick, category_id__exact: c.id, ...c.q, ...range }, 20, (p, n) => this.prog(`${c.n}: страница ${p}, записей ${n}…`, gen), null, alive, 0, { strict: true });
                     if (!alive()) return;
                     if (r.noAccess) continue;
                     r.forEach(x => {
                         if (x.category_id != null && String(x.category_id) !== String(c.id)) return;
-                        if (c.id === '7' && !/мероприят/i.test(String(x.transaction_desc || ''))) return;
+                        if (c.re && !c.re.test(String(x.transaction_desc || ''))) return;
                         events.push(x.category_id == null ? Object.assign({}, x, { category_id: c.id }) : x);
                     });
                 } catch (e) {
                     if (!alive()) return;
-                    evErr = e.message || String(e);
+                    evErr = `${c.n}: ${e.message || e}`;
                 }
             }
             // слежка: что админ писал в чатах, пока следил за игроком («Начал следить за X» → «Закончил следить»)
@@ -4007,7 +4014,7 @@ const AdminView = {
             this.prog('', gen);
             Notify.done(this.scrim, 'Админ-действия готовы', `${nick}: ${own.length} ${plural(own.length, 'запись', 'записи', 'записей')} за период`);
             this.render(out, { nick, a, b, ta, tb, range, all: own, own, events, evErr, spec, cats, capped, more, addRows, repInfo, noAccess, tab: (this.last && this.last.tab) || 'cat' });
-            if (evErr) toast('Ивенты не загрузились: ' + evErr, 'err');
+            if (evErr) toast('Не загрузилось — ' + evErr, 'err');
         } catch (e) {
             if (!alive()) return;
             this.prog('', gen);
@@ -4298,13 +4305,17 @@ const AdminView = {
             ['pun', 'Наказания'],
             ['rep', 'Репорты'],
             ['conn', 'Входы'],
-            ['event', 'Ивенты']
+            ['event', 'Ивенты'],
+            ['casino', 'Казино'],
+            ['job', 'Работы'],
+            ['club', 'Комп. клуб']
         ];
         const kindOf = r => {
             const cn = String(catName(r) || '');
             const t = String(r.transaction_desc || '');
             if (String(r.category_id) === '38' || /подключ|отключ/i.test(cn)) return 'conn';
-            if (isEvent(r)) return 'event';
+            const sk = slackOf(r);
+            if (sk) return sk;
             if (/жалоб|вопрос/i.test(cn)) return /^PM\s+для/i.test(t) ? 'msg' : 'rep';
             if (MSG_CAT.test(cn) || /^PM\s+для/i.test(t)) return 'msg';
             const pt = punType(t);
@@ -4312,7 +4323,18 @@ const AdminView = {
             return 'act';
         };
         // ивент в рабочее время админа (08:00–20:00 МСК) — нарушение
-        const isEvent = r => String(r.category_id) === '35' || /ивент|квест/i.test(String(catName(r) || '')) || (String(r.category_id) === '7' && /мероприят/i.test(String(r.transaction_desc || '')));
+        // не работа админа: ивенты, мероприятия, казино, работы, компьютерный клуб — в рабочее время это прогул
+        const slackOf = r => {
+            const c = String(r.category_id),
+                t = String(r.transaction_desc || '');
+            if (c === '35' || /ивент|квест/i.test(String(catName(r) || '')) || (c === '7' && /мероприят/i.test(t))) return 'event';
+            if (c === '3') return /(принял|уволил) игрока/i.test(t) ? '' : 'casino';
+            if (c === '4') return 'job';
+            if (c === '15' && /компьютерный клуб/i.test(t)) return 'club';
+            return '';
+        };
+        const SLACK = { event: 'Ивент', casino: 'Казино', job: 'Работа', club: 'Комп. клуб' };
+        const isEvent = r => !!slackOf(r);
         const WORK = [8, 20];
         const viol = r => {
             if (!isEvent(r)) return false;
@@ -4369,7 +4391,7 @@ const AdminView = {
             listBox.innerHTML = rows.length
                 ? rows
                       .slice(0, J.n)
-                      .map((r, i) => `${pl && i === hits.length && hits.length ? '<div class="vdl-jr-sep">Остальные записи админа</div>' : ''}<div class="vdl-row vdl-jr-row${viol(r) ? ' viol' : ''}${i < hits.length ? ' pl-hit' : ''}" data-k="${r._k}"><div class="main"><div class="ttl"><span class="vdl-tag">${U.esc(catName(r))}</span>${r._k === 'pun' ? punTermTag(r.transaction_desc, punType(String(r.transaction_desc || ''))) : ''}<span class="sub" style="margin:0">${fmtDate(r.time)}</span>${viol(r) ? '<span class="vdl-viol-tag" title="Участие в ивенте с 08:00 до 20:00 МСК — рабочее время администратора">Ивент в рабочее время</span>' : ''}${r._spec ? (r._near === 'tp' ? `<span class="vdl-spec-tag tp" title="Написано в течение 10 минут после телепорта к этому игроку (или его к себе) — админ был рядом с ним">рядом с ${U.esc(r._spec)} (после ТП)</span>` : `<span class="vdl-spec-tag" title="Написано, пока админ следил за этим игроком">в спеке за ${U.esc(r._spec)}</span>`) : ''}</div><div class="sub vdl-desc">${mark(moneyText(r.transaction_desc), J.q.trim())}</div></div></div>`)
+                      .map((r, i) => `${pl && i === hits.length && hits.length ? '<div class="vdl-jr-sep">Остальные записи админа</div>' : ''}<div class="vdl-row vdl-jr-row${viol(r) ? ' viol' : ''}${i < hits.length ? ' pl-hit' : ''}" data-k="${r._k}"><div class="main"><div class="ttl"><span class="vdl-tag">${U.esc(catName(r))}</span>${r._k === 'pun' ? punTermTag(r.transaction_desc, punType(String(r.transaction_desc || ''))) : ''}<span class="sub" style="margin:0">${fmtDate(r.time)}</span>${viol(r) ? `<span class="vdl-viol-tag" title="С 08:00 до 20:00 МСК — рабочее время администратора">${SLACK[slackOf(r)]} в рабочее время</span>` : ''}${r._spec ? (r._near === 'tp' ? `<span class="vdl-spec-tag tp" title="Написано в течение 10 минут после телепорта к этому игроку (или его к себе) — админ был рядом с ним">рядом с ${U.esc(r._spec)} (после ТП)</span>` : `<span class="vdl-spec-tag" title="Написано, пока админ следил за этим игроком">в спеке за ${U.esc(r._spec)}</span>`) : ''}</div><div class="sub vdl-desc">${mark(moneyText(r.transaction_desc), J.q.trim())}</div></div></div>`)
                       .join('') + (rows.length > J.n ? `<div class="btns" style="padding:8px"><button class="btn" data-a="jmore">${icon('download', 13)}Показать ещё ${Math.min(100, rows.length - J.n)} (осталось ${rows.length - J.n})</button></div>` : '')
                 : `<div class="vdl-row"><div class="main sub">${J.src === 'all' && !J.allRows ? 'Загружаю все записи админа…' : 'Ничего не нашлось'}</div></div>`;
             const jm = listBox.querySelector('[data-a="jmore"]');
@@ -4573,7 +4595,11 @@ const AdminView = {
             const L = [`Админ-действия ${nick} · ${a === b ? ru(a) : `${ru(a)} — ${ru(b)}`} (МСК) · сервер ${Api.server()}`, `Всего: ${own.length}, дней с действиями: ${active} из ${days.length}`];
             cats.filter(g => !g.off).forEach(g => L.push(`• ${nm(g.k)}: ${g.n}`));
             const evW = own.concat(d.events || []).filter(viol);
-            if (evW.length) L.push(`Ивенты в рабочее время (08:00–20:00 МСК): ${evW.length}`);
+            if (evW.length) {
+                const by = {};
+                evW.forEach(r => (by[slackOf(r)] = (by[slackOf(r)] || 0) + 1));
+                L.push(`Прогул в рабочее время (08:00–20:00 МСК): ${evW.length} — ${Object.keys(SLACK).filter(k => by[k]).map(k => `${SLACK[k].toLowerCase()} ${by[k]}`).join(', ')}`);
+            }
             const acts = own.filter(r => actIds.has(String(r.category_id)));
             if (acts.length) {
                 L.push(`Действий без сообщений в чатах: ${acts.length}`);
