@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.126
+// @version      1.2.127
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.126
+// @version      1.2.127
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.126';
+const VERSION = '1.2.127';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -825,7 +825,9 @@ const LOGS_UI_CSS = `
 .vdl-sus-r { padding: 8px 10px; margin: 6px 0; border-radius: 8px; background: rgba(255,255,255,.025); box-shadow: inset 2px 0 0 var(--c); }
 .vdl-sus-r .m { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; font-size: 11px; color: var(--tx-3); margin-bottom: 3px; }
 .vdl-sus-r .m > span { white-space: nowrap; }
-.vdl-sus-r .m .vdl-ctx-btn { margin-left: auto; white-space: nowrap; }
+.vdl-sus-r { position: relative; }
+.vdl-sus-r .m { padding-right: 92px; }
+.vdl-sus-r .m .vdl-ctx-btn { position: absolute; top: 7px; right: 8px; margin: 0; white-space: nowrap; }
 .vdl-sus .vdl-desc mark { background: none; color: color-mix(in srgb, var(--c) 80%, #fff); font-weight: 650; border-bottom: 1px solid color-mix(in srgb, var(--c) 60%, transparent); padding: 0; }
 .vdl-sus .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .vdl-sus .chips .vdl-tag { cursor: pointer; flex: none; max-width: none; }
@@ -1175,6 +1177,21 @@ select.inp:focus { border-color: var(--acc); }
 .vdl-an .vdl-hmap .hl { font-size: 10px; color: var(--tx-3); }
 .vdl-an [data-l="hrs"] > .sub { display: none; }
 
+/* трейд: статус и пометки одной группой */
+.vdl-stg { display: inline-flex; align-items: center; gap: 6px; flex-wrap: nowrap; white-space: nowrap; }
+/* мелкие анимации нового вида */
+@keyframes vdlRise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes vdlGrow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.vdl-an .vdl-sum .k { animation: vdlRise .35s ease-out both; }
+.vdl-an .vdl-sum .k:nth-child(2) { animation-delay: .04s; } .vdl-an .vdl-sum .k:nth-child(3) { animation-delay: .08s; } .vdl-an .vdl-sum .k:nth-child(4) { animation-delay: .12s; } .vdl-an .vdl-sum .k:nth-child(5) { animation-delay: .16s; }
+.vdl-an .card > .vdl-row, .vdl-an .card > .vdl-bar, .vdl-an .card > .vdl-op, .vdl-an .vdl-sus-r { animation: vdlRise .28s ease-out both; }
+.vdl-an .card > :nth-child(2) { animation-delay: .03s; } .vdl-an .card > :nth-child(3) { animation-delay: .06s; } .vdl-an .card > :nth-child(4) { animation-delay: .09s; } .vdl-an .card > :nth-child(5) { animation-delay: .12s; } .vdl-an .card > :nth-child(6) { animation-delay: .15s; } .vdl-an .card > :nth-child(n+7) { animation-delay: .18s; }
+.vdl-an .vdl-bar .tr b { transform-origin: left; animation: vdlGrow .6s cubic-bezier(.2,.7,.2,1) both; }
+.vdl-an .vdl-hours i { transform-origin: bottom; animation: vdlGrowY .5s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes vdlGrowY { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+.vdl-an .btn, .vdl-an .seg button, .vdl-an .vdl-chip { transition: transform .1s, background-color .15s, color .15s; }
+.vdl-an .btn:active, .vdl-an .seg button:active, .vdl-an .vdl-chip:active { transform: scale(.96); }
+@media (prefers-reduced-motion: reduce) { .vdl-an * { animation: none !important; transition: none !important; } }
 /* периоды на телефоне: ряды заполняются ровно, без одинокой кнопки сбоку */
 @media (max-width: 700px) {
   .seg[data-g="rng"], .seg[data-g="days"] { flex-wrap: wrap; }
@@ -1200,6 +1217,12 @@ select.inp:focus { border-color: var(--acc); }
   .vdl-an .vdl-bar .n { grid-column: 2; grid-row: 1; }
   .vdl-an .vdl-bar .tr { grid-column: 1 / -1; grid-row: 2; }
   .vdl-an .vdl-tabs button { font-size: 12px; }
+  /* трейд: строки обмена во всю ширину под шапкой */
+  .vdl-an .vdl-trd > .main { display: contents; }
+  .vdl-an .vdl-trd .ttl { grid-column: 1 / -1; grid-row: 1; min-width: 0; flex-wrap: wrap; }
+  .vdl-an .vdl-trd .vdl-trr { grid-column: 1 / -1; grid-row: 2; display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; }
+  .vdl-an .vdl-trd .vdl-trr .ln { margin-left: auto; }
+  .vdl-an .vdl-trd [data-l="tb"] { grid-column: 1 / -1; grid-row: 3; }
 }
 
 `;
@@ -3777,7 +3800,7 @@ const Panel = {
             const bodyHtml = body(g, g.full || g.rows);
             const sum = (g.full || g.rows).reduce((a, r) => a + rowMoney(r), 0);
             const big = sum >= BIG;
-            return `<div class="vdl-row vdl-trd${big ? ' tr-big' : ''}${g.gave ? ' tr-give' : ''}" data-tr="${g.id}"><div class="main"><div class="ttl"><span class="trn">Трейд #${g.id}</span>${g.others && g.others.length ? `<span class="with">с ${g.others.map(n => `<b>${U.esc(n)}</b>`).join(', ')}</span>` : ''}${status(g.full || g.rows)}${g.gave ? '<span class="vdl-tag" style="--c:#f5a524">отдал</span>' : ''}${g.xfer ? '<span class="vdl-tag" style="--c:#f5a524">трансфер</span>' : ''}</div><div data-l="tb">${bodyHtml}</div></div><div class="vdl-trr">${sum ? `<b class="sum${big ? ' big' : ''}" title="${big ? 'Крупный трейд' : 'Деньги в трейде'}">${fmtNum(sum)}</b>` : ''}<span class="ln"><small>${fmtDate(g.last)}</small><button class="btn" data-tid="${g.id}">${icon('eye', 13)}Открыть</button></span></div></div>`;
+            return `<div class="vdl-row vdl-trd${big ? ' tr-big' : ''}${g.gave ? ' tr-give' : ''}" data-tr="${g.id}"><div class="main"><div class="ttl"><span class="trn">Трейд #${g.id}</span>${g.others && g.others.length ? `<span class="with">с ${g.others.map(n => `<b>${U.esc(n)}</b>`).join(', ')}</span>` : ''}<span class="vdl-stg">${status(g.full || g.rows)}${g.gave ? '<span class="vdl-tag" style="--c:#f5a524">отдал</span>' : ''}${g.xfer ? '<span class="vdl-tag" style="--c:#f5a524">трансфер</span>' : ''}</span></div><div data-l="tb">${bodyHtml}</div></div><div class="vdl-trr">${sum ? `<b class="sum${big ? ' big' : ''}" title="${big ? 'Крупный трейд' : 'Деньги в трейде'}">${fmtNum(sum)}</b>` : ''}<span class="ln"><small>${fmtDate(g.last)}</small><button class="btn" data-tid="${g.id}">${icon('eye', 13)}Открыть</button></span></div></div>`;
         };
         // сводка по трейдам с связанными аккаунтами (обновляется, когда подгрузилась вторая сторона)
         const xsum = () => {
@@ -5408,6 +5431,18 @@ const Bots = {
                 Store.set('botCfg', saved);
             }
             Store.set('botCfgV', 2);
+        }
+        // 1.2.127: в сохранённый список добавляем недостающие фразы по умолчанию (на телефоне оставался один @gad_om)
+        if (Store.get('botCfgV', 0) < 3) {
+            if (saved.phrases != null) {
+                const have = String(saved.phrases).split(/\n|,/).map(x => x.trim().toLowerCase());
+                const add = BOT_PHRASES.filter(p => !have.includes(p.toLowerCase()));
+                if (add.length) {
+                    saved.phrases = String(saved.phrases).replace(/\s+$/, '') + '\n' + add.join('\n');
+                    Store.set('botCfg', saved);
+                }
+            }
+            Store.set('botCfgV', 3);
         }
         return Object.assign({}, this.DEF, saved);
     },
