@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.112
+// @version      1.2.113
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.112
+// @version      1.2.113
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.112';
+const VERSION = '1.2.113';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -3693,7 +3693,13 @@ const COUNT_TYPES = [
     { k: 'unban', name: 'Разблокировка игрока', re: /разблокировал|разбанил/i },
     { k: 'block', name: 'Блокировка игрока', re: /заблокировал|забанил/i },
     { k: 'agm', name: 'Агм', re: /(?:^|[^a-zа-яё0-9_])(?:a?gm|агм)(?![a-zа-яё0-9_])|бессмерти/i },
+    { k: 'unmute', name: 'Снятие мута', re: /размут|снял\S*\s+мут/i },
+    { k: 'unjail', name: 'Выпуск из деморгана', re: /выпустил|освободил\s+из/i },
+    { k: 'unwarn', name: 'Снятие предупреждения', re: /снял\S*\s+(?:предупрежд|варн)/i },
     { k: 'mute', name: 'Мут игроку', re: /выдал\S*\s+мут|замутил|заглушил/i },
+    { k: 'jail', name: 'Деморган', re: /деморган|посадил\s+в\s+тюрьм/i },
+    { k: 'warn', name: 'Предупреждение', re: /предупрежд|варн/i },
+    { k: 'kick', name: 'Кик', re: /кикнул/i },
     { k: 'unfreeze', name: 'Разморозка игрока', re: /разморозил/i },
     { k: 'freeze', name: 'Заморозил игрока', re: /заморозил/i },
     { k: 'respawnall', name: 'Респавн всего транспорта', re: /(?:респавн|зареспавнил|заспавнил)\S*\s+(?:весь|всего|всех|все)\s/i },
@@ -3708,9 +3714,10 @@ const COUNT_TYPES = [
     { k: 'stats', name: 'Просмотр статистики игрока', re: /статистик/i },
     { k: 'spec', name: 'Слежка', re: /начал\s+следить/i },
     { k: 'removeap', name: 'Снятие с АП', re: /снял\S*\s+(?:\S+\s+){0,2}(?:с\s+)?(?:должности\s+)?(?:агент|ап)(?![а-яё])|снят\S*\s+с\s+ап(?![а-яё])/i },
-    { k: 'tp', name: 'Телепорт к игроку/к себе', re: /телепортировал(?:ся)?\s+(?:игрока\s+(?:\S+\s+)?)?к\s/i },
-    { k: 'setint', name: 'Установка интерьера, скина, здоровья', re: /интерьер|скин|здоровь/i }
-    // только эти виды (список владельца): деморган, преды, кик и прочее в число не идут
+    { k: 'tp', name: 'Телепорт', re: /телепортировал(?:ся)?\s+(?:игрока\s+(?:\S+\s+)?)?к\s/i },
+    { k: 'setint', name: 'Установка интерьера, скина, здоровья', re: /интерьер|скин|здоровь/i },
+    // любое другое админ-наказание тоже считается
+    { k: 'pun', name: 'Другие наказания', re: { test: t => !!punType(t) } }
 ];
 // «Работа с жалобами» — из «Жалоб/Вопросов»: только «закрыл обращение» и PM игроку; взял в работу, мут репорта и ответы — не в счёт
 const COUNT_REP = /тип:\s*закрыта\.\s*причина:[^.]*закрыл\s+обращение|^PM\s+для/i;
@@ -3932,29 +3939,13 @@ const AdminView = {
                     // запись сайта могла прийти без номера категории — проставляем тот, по которому искали
                     own.push(r.category_id == null ? Object.assign({}, r, { category_id: cat.id }) : r);
                 });
-            // все нужные категории — одним листанием (сайт отдаёт несколько категорий сразу), потом раскладываем по категориям;
-            // нет доступа к одной из них, записей больше 60 страниц или запись без номера категории — по одной категории, как раньше
             const repCat = this.known().find(x => /жалоб/i.test(x.name)) || { id: '40' };
             const evCat = this.known().find(x => /ивент|квест/i.test(x.name)) || { id: '35' };
-            const allIds = [...new Set([...ready.map(c => String(c.id)), String(repCat.id), String(evCat.id)])];
-            let pre = null;
-            if (allIds.length > 1) {
-                const r = await Api.all({ player_name__exact: nick, category_id__exact: allIds, ...range }, 200, (p, n) => this.prog(`Все категории: страница ${p}, записей ${n}…`, gen), null, alive, 0, { strict: true }).catch(() => null);
-                if (!alive()) return;
-                if (r && !r.noAccess && !r.capped && r.every(x => x && x.category_id != null)) {
-                    pre = new Map(allIds.map(id => [id, []]));
-                    r.forEach(x => pre.has(String(x.category_id)) && pre.get(String(x.category_id)).push(x));
-                }
-            }
-            const got = id => {
-                const v = (pre.get(String(id)) || []).slice();
-                v.capped = false;
-                return v;
-            };
+            // по одной категории: несколько категорий в одном запросе сайт не объединяет (берёт одну)
             for (const [i, cat] of ready.entries()) {
                 const step = `${cat.name} (${i + 1}/${ready.length})`;
                 // как считает куратор: фильтр сайта «ник + категория» за период — число записей
-                const r = pre ? got(cat.id) : await Api.all({ player_name__exact: nick, category_id__exact: cat.id, ...range }, 60, (p, n) => this.prog(`${step}: страница ${p}, записей ${n}…`, gen), null, alive, 0, { strict: true });
+                const r = await Api.all({ player_name__exact: nick, category_id__exact: cat.id, ...range }, 60, (p, n) => this.prog(`${step}: страница ${p}, записей ${n}…`, gen), null, alive, 0, { strict: true });
                 // нет доступа к категории у этой учётной записи — считаем остальные и пишем об этом
                 if (r.noAccess) {
                     noAccess.push(cat.name);
@@ -3970,7 +3961,7 @@ const AdminView = {
             let repInfo = null;
             if (repCat && !ready.some(c => String(c.id) === String(repCat.id))) {
                 // все записи админа в жалобах за период: считаются закрытия и муты репорта, остальное — для справки
-                const r = pre ? got(repCat.id) : await Api.all({ player_name__exact: nick, category_id__exact: repCat.id, ...range }, 60, (p, n) => this.prog(`Жалобы/вопросы: страница ${p}, записей ${n}…`, gen), null, alive, 0, { strict: true });
+                const r = await Api.all({ player_name__exact: nick, category_id__exact: repCat.id, ...range }, 60, (p, n) => this.prog(`Жалобы/вопросы: страница ${p}, записей ${n}…`, gen), null, alive, 0, { strict: true });
                 if (!alive()) return;
                 const RM = /действие:\s*выдача\s+мута\s+репорта/i,
                     CL = /тип:\s*закрыта\.\s*причина:[^.]*закрыл\s+обращение/i;
@@ -3993,7 +3984,7 @@ const AdminView = {
             // «Ивенты и квесты»: в счёт не идут, но в журнале — участие в ивентах в рабочее время помечается
             let events = [];
             if (!ready.some(c => String(c.id) === String(evCat.id))) {
-                const r = pre ? got(evCat.id) : await Api.all({ player_name__exact: nick, category_id__exact: evCat.id, ...range }, 20, (p, n) => this.prog(`Ивенты: страница ${p}, записей ${n}…`, gen), null, alive, 0, { strict: true }).catch(() => []);
+                const r = await Api.all({ player_name__exact: nick, category_id__exact: evCat.id, ...range }, 20, (p, n) => this.prog(`Ивенты: страница ${p}, записей ${n}…`, gen), null, alive, 0, { strict: true }).catch(() => []);
                 if (!alive()) return;
                 if (!r.noAccess) events = r.filter(x => x.category_id == null || String(x.category_id) === String(evCat.id)).map(x => (x.category_id == null ? Object.assign({}, x, { category_id: evCat.id }) : x));
             }
@@ -4089,22 +4080,19 @@ const AdminView = {
                 const hit = this.nearOf(rr, new Date(x.time).getTime());
                 if (hit) out.push(Object.assign({}, x, { category_id: x.category_id == null ? c.id : x.category_id, _spec: hit.who, _near: hit.kind }));
             });
-        // все чаты одним листанием: по запросу на чат сайт отвечает 429 («слишком часто»); не вышло — по одному чату
-        if (chats.length > 1) {
-            const ids = chats.map(c => String(c.id));
-            const r = await Api.all({ player_name__exact: nick, category_id__exact: ids, ...span }, 20, (pg, n) => this.prog(`Сообщения в слежке и после ТП: страница ${pg}, записей ${n}…`, gen), null, alive, 0, { strict: true }).catch(() => null);
-            if (!alive()) return [];
-            if (r && !r.noAccess && !r.capped && r.every(x => x && x.category_id != null)) {
-                const byId = new Map(chats.map(c => [String(c.id), c]));
-                r.forEach(x => byId.has(String(x.category_id)) && put([x], byId.get(String(x.category_id))));
-                return out;
+        // по одному чату, реже обычного: подряд много запросов — сайт отвечает 429
+        const gap0 = Api.BASE_GAP;
+        Api.BASE_GAP = Math.max(gap0, 2000);
+        Api.gap = Math.max(Api.gap, Api.BASE_GAP);
+        try {
+            for (const [i, c] of chats.entries()) {
+                const r = await Api.all({ player_name__exact: nick, category_id__exact: c.id, ...span }, 10, (pg, n) => this.prog(`Сообщения в слежке и после ТП: ${c.name} (${i + 1}/${chats.length}), записей ${n}…`, gen), null, alive, 0, { strict: true }).catch(() => []);
+                if (!alive()) return [];
+                if (r.noAccess) continue;
+                put(r, c);
             }
-        }
-        for (const [i, c] of chats.entries()) {
-            const r = await Api.all({ player_name__exact: nick, category_id__exact: c.id, ...span }, 10, (pg, n) => this.prog(`Сообщения в слежке и после ТП: ${c.name} (${i + 1}/${chats.length}), записей ${n}…`, gen), null, alive, 0, { strict: true }).catch(() => []);
-            if (!alive()) return [];
-            if (r.noAccess) continue;
-            put(r, c);
+        } finally {
+            Api.BASE_GAP = gap0;
         }
         return out;
     },
