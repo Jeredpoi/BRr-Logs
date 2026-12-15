@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.122
+// @version      1.2.123
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.122
+// @version      1.2.123
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.122';
+const VERSION = '1.2.123';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -857,6 +857,8 @@ const LOGS_UI_CSS = `
 .vdl-jr-row.pl-hit { box-shadow: inset 3px 0 0 #2fbf71; background: color-mix(in srgb, #2fbf71 8%, transparent); }
 .vdl-jr-sep { padding: 10px 14px 6px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--tx-3); border-top: 1px solid var(--line); }
 .vdl-spec-tag { display: inline-flex; align-items: center; margin-left: 6px; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 600; color: #fff; background: #3aa0ff; }
+.vdl-chip-viol { border-color: color-mix(in srgb, #e5484d 55%, transparent) !important; color: #ff8a8d !important; }
+.vdl-chip-viol.on { background: #e5484d !important; color: #fff !important; }
 .vdl-viol-tag { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 600; color: #fff; background: #e5484d; }
 .vdl-jr-row mark { background: color-mix(in srgb, var(--acc) 45%, transparent); color: #fff; border-radius: 3px; padding: 0 1px; }
 @media (max-width: 700px) { .vdl-af-row { flex-direction: column; } .vdl-af-per button { flex: 1 0 30%; } }
@@ -3985,12 +3987,12 @@ const AdminView = {
             // Мероприятия администрации (телепорт на МП, победа, выход) пишутся в «Награды и календарь» (7) — берём их тоже
             let events = [],
                 evErr = '';
-            // и прогул рабочего времени: казино (3), работы (4), компьютерный клуб (в «Охота, рыбалка, клуб» — 15)
+            // и прогул рабочего времени: казино (3), контейнеры (30), компьютерный клуб (в «Охота, рыбалка, клуб» — 15)
             const evSrc = [
                 { id: evCat.id, q: {}, n: 'Ивенты' },
                 { id: '7', q: { transaction_desc__ilike: '%мероприят%' }, n: 'Мероприятия', re: /мероприят/i },
                 { id: '3', q: {}, n: 'Казино', re: /^(?!.*(принял|уволил) игрока)/i },
-                { id: '4', q: {}, n: 'Работы' },
+                { id: '30', q: {}, n: 'Контейнеры', re: /^(?!.*возврат ставки)/i },
                 { id: '15', q: { transaction_desc__ilike: '%компьютерный клуб%' }, n: 'Компьютерный клуб', re: /компьютерный клуб/i }
             ].filter(c => !ready.some(x => String(x.id) === String(c.id)));
             for (const c of evSrc) {
@@ -4307,7 +4309,7 @@ const AdminView = {
             ['conn', 'Входы'],
             ['event', 'Ивенты'],
             ['casino', 'Казино'],
-            ['job', 'Работы'],
+            ['cont', 'Контейнеры'],
             ['club', 'Комп. клуб']
         ];
         const kindOf = r => {
@@ -4329,11 +4331,11 @@ const AdminView = {
                 t = String(r.transaction_desc || '');
             if (c === '35' || /ивент|квест/i.test(String(catName(r) || '')) || (c === '7' && /мероприят/i.test(t))) return 'event';
             if (c === '3') return /(принял|уволил) игрока/i.test(t) ? '' : 'casino';
-            if (c === '4') return 'job';
+            if (c === '30') return /возврат ставки/i.test(t) ? '' : 'cont';
             if (c === '15' && /компьютерный клуб/i.test(t)) return 'club';
             return '';
         };
-        const SLACK = { event: 'Ивент', casino: 'Казино', job: 'Работа', club: 'Комп. клуб' };
+        const SLACK = { event: 'Ивент', casino: 'Казино', cont: 'Контейнеры', club: 'Комп. клуб' };
         const isEvent = r => !!slackOf(r);
         const WORK = [8, 20];
         const viol = r => {
@@ -4368,7 +4370,9 @@ const AdminView = {
             const q = J.q.trim().toLowerCase();
             const cnt = {};
             base.forEach(r => (cnt[(r._k = r._k || kindOf(r))] = (cnt[r._k] || 0) + 1));
-            const byKind = J.kind === 'all' ? base : base.filter(r => r._k === J.kind);
+            const nViol = base.filter(viol).length;
+            if (J.kind === 'viol' && !nViol) J.kind = 'all';
+            const byKind = J.kind === 'all' ? base : J.kind === 'viol' ? base.filter(viol) : base.filter(r => r._k === J.kind);
             // взаимодействие с игроком: его ник в тексте записи (действие, наказание, ЛС, PM, репорт) или запись сделана, пока админ следил за ним
             const pl = (J.pl || '').trim().toLowerCase();
             const plRe = pl ? new RegExp(`(^|[^a-z0-9_])${pl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z0-9_])`, 'i') : null;
@@ -4377,7 +4381,7 @@ const AdminView = {
             // с игроком — выделены и сверху, ниже — всё остальное, что админ делал
             const hits = pl ? byQ.filter(withPl) : [];
             const rows = pl ? hits.concat(byQ.filter(r => !hits.includes(r))) : byQ;
-            out.querySelector('[data-l="chips"]').innerHTML = KINDS.map(([k, n]) => {
+            out.querySelector('[data-l="chips"]').innerHTML = (nViol ? `<button class="vdl-chip vdl-chip-viol${J.kind === 'viol' ? ' on' : ''}" data-jk="${J.kind === 'viol' ? 'all' : 'viol'}">Предполагаемых нарушений<b>${nViol}</b></button>` : '') + KINDS.map(([k, n]) => {
                 const c = k === 'all' ? base.length : cnt[k] || 0;
                 return k !== 'all' && !c ? '' : `<button class="vdl-chip${J.kind === k ? ' on' : ''}" data-jk="${k}">${n}<b>${c}</b></button>`;
             }).join('');
@@ -4391,7 +4395,7 @@ const AdminView = {
             listBox.innerHTML = rows.length
                 ? rows
                       .slice(0, J.n)
-                      .map((r, i) => `${pl && i === hits.length && hits.length ? '<div class="vdl-jr-sep">Остальные записи админа</div>' : ''}<div class="vdl-row vdl-jr-row${viol(r) ? ' viol' : ''}${i < hits.length ? ' pl-hit' : ''}" data-k="${r._k}"><div class="main"><div class="ttl"><span class="vdl-tag">${U.esc(catName(r))}</span>${r._k === 'pun' ? punTermTag(r.transaction_desc, punType(String(r.transaction_desc || ''))) : ''}<span class="sub" style="margin:0">${fmtDate(r.time)}</span>${viol(r) ? `<span class="vdl-viol-tag" title="С 08:00 до 20:00 МСК — рабочее время администратора">${SLACK[slackOf(r)]} в рабочее время</span>` : ''}${r._spec ? (r._near === 'tp' ? `<span class="vdl-spec-tag tp" title="Написано в течение 10 минут после телепорта к этому игроку (или его к себе) — админ был рядом с ним">рядом с ${U.esc(r._spec)} (после ТП)</span>` : `<span class="vdl-spec-tag" title="Написано, пока админ следил за этим игроком">в спеке за ${U.esc(r._spec)}</span>`) : ''}</div><div class="sub vdl-desc">${mark(moneyText(r.transaction_desc), J.q.trim())}</div></div></div>`)
+                      .map((r, i) => `${pl && i === hits.length && hits.length ? '<div class="vdl-jr-sep">Остальные записи админа</div>' : ''}<div class="vdl-row vdl-jr-row${viol(r) ? ' viol' : ''}${i < hits.length ? ' pl-hit' : ''}" data-k="${r._k}"><div class="main"><div class="ttl"><span class="vdl-tag">${U.esc(catName(r))}</span>${r._k === 'pun' ? punTermTag(r.transaction_desc, punType(String(r.transaction_desc || ''))) : ''}<span class="sub" style="margin:0">${fmtDate(r.time)}</span>${viol(r) ? `<span class="vdl-viol-tag" title="С 08:00 до 20:00 МСК — рабочее время администратора (п. 3.24)">${SLACK[slackOf(r)]} в рабочее время</span>` : ''}${r._spec ? (r._near === 'tp' ? `<span class="vdl-spec-tag tp" title="Написано в течение 10 минут после телепорта к этому игроку (или его к себе) — админ был рядом с ним">рядом с ${U.esc(r._spec)} (после ТП)</span>` : `<span class="vdl-spec-tag" title="Написано, пока админ следил за этим игроком">в спеке за ${U.esc(r._spec)}</span>`) : ''}</div><div class="sub vdl-desc">${mark(moneyText(r.transaction_desc), J.q.trim())}</div></div></div>`)
                       .join('') + (rows.length > J.n ? `<div class="btns" style="padding:8px"><button class="btn" data-a="jmore">${icon('download', 13)}Показать ещё ${Math.min(100, rows.length - J.n)} (осталось ${rows.length - J.n})</button></div>` : '')
                 : `<div class="vdl-row"><div class="main sub">${J.src === 'all' && !J.allRows ? 'Загружаю все записи админа…' : 'Ничего не нашлось'}</div></div>`;
             const jm = listBox.querySelector('[data-a="jmore"]');
@@ -4595,10 +4599,11 @@ const AdminView = {
             const L = [`Админ-действия ${nick} · ${a === b ? ru(a) : `${ru(a)} — ${ru(b)}`} (МСК) · сервер ${Api.server()}`, `Всего: ${own.length}, дней с действиями: ${active} из ${days.length}`];
             cats.filter(g => !g.off).forEach(g => L.push(`• ${nm(g.k)}: ${g.n}`));
             const evW = own.concat(d.events || []).filter(viol);
-            if (evW.length) {
+            const evT = evW;
+            if (evT.length) {
                 const by = {};
-                evW.forEach(r => (by[slackOf(r)] = (by[slackOf(r)] || 0) + 1));
-                L.push(`Прогул в рабочее время (08:00–20:00 МСК): ${evW.length} — ${Object.keys(SLACK).filter(k => by[k]).map(k => `${SLACK[k].toLowerCase()} ${by[k]}`).join(', ')}`);
+                evT.forEach(r => (by[slackOf(r)] = (by[slackOf(r)] || 0) + 1));
+                L.push(`Прогул в рабочее время (08:00–20:00 МСК): ${evT.length} — ${Object.keys(SLACK).filter(k => by[k]).map(k => `${SLACK[k].toLowerCase()} ${by[k]}`).join(', ')}`);
             }
             const acts = own.filter(r => actIds.has(String(r.category_id)));
             if (acts.length) {
