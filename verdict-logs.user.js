@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.125
+// @version      1.2.126
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.125
+// @version      1.2.126
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.125';
+const VERSION = '1.2.126';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -573,7 +573,7 @@ function guessCat(id, rows) {
 // подозрительное в сообщениях игрока (вкладка «Активность»); упоминания админов — по списку из Store('admList')
 const SUS = [
     { k: 'adm', name: 'с админом', c: '#e5484d' },
-    { k: 'insult', name: 'оскорбления / мат', c: '#e5484d', strict: true, re: /(^|[^а-яё])(ху[йяеёи][а-яё]*|на\s?ху[йя][а-яё]*|по\s?ху[йя][а-яё]*|п[ие]зд[а-яё]*|[её]б[ауеилн][а-яё]*|(за|по|на|от|вы|до|у|про|подъ|отъ|разъ|съ)[её]б(ал|ан|ыв|у|ут|ись|ать|ашь|ёт|ет|нул|нут|ош|ла|ли|ен)[а-яё]*|бл[яэ](дь?|ть|д[а-яё]*)?|бля[а-яё]*|сук[аиуе]|сучк[аиуе]|сучар[а-яё]*|мраз[а-яё]*|урод[а-яё]*|дебил[а-яё]*|долб[ао][её]б[а-яё]*|даун[а-яё]*|чмо[а-яё]*|гандон[а-яё]*|г[оа]ндон[а-яё]*|шлюх[а-яё]*|пид[оа]?р[а-яё]*|педик[а-яё]*|лох[аиуом]?|туп(ой|ая|ые|орыл[а-яё]*)|идиот[а-яё]*|кретин[а-яё]*|ублюд[а-яё]*|выбляд[а-яё]*|дерьм[а-яё]*|говн[а-яё]*|соси|сосать|отсоси[а-яё]*|скотин[а-яё]*|тварь|твари|овощ|ничтожеств[а-яё]*|к[оа]з[её]л[а-яё]*|козлин[а-яё]*|баран(ы|у|а|ом|ина|ов)?|свинь[яиюей]|свинота|мудак[а-яё]*|мудил[а-яё]*|мудозвон[а-яё]*|придур[а-яё]*|(?<!(^|[^а-яё])(в|во|по|на)\s+)дурак[а-яё]*|дура|дуры|дурой|шавк[а-яё]*|петух[а-яё]*|петушар[а-яё]*|чушпан[а-яё]*|чушк[а-яё]*|гнид[а-яё]*|падл[аыуо]|падаль|конч[еи]нн?[а-яё]*|конча|ебанат[а-яё]*|ебанько|хер(ня|ни|ов[а-яё]*|а)?|жоп[а-яё]*|сра(ть|л|ла|ли|ка|ку)|обосра[а-яё]*|засра[а-яё]*|ссыкл?[а-яё]*|ссать|шмар[а-яё]*|курв[а-яё]*|ч[её]рт|черти|чертила|чертяк[а-яё]*|(?<!(шкур[а-яё]*|рог[а-яё]*|мяс[а-яё]*|приманк[а-яё]*(\s+для)?|охот[а-яё]*(\s+на)?)\s+)(олень|оленя|оленем)|бомж[а-яё]*|нищеброд[а-яё]*|нищеб[её]р[а-яё]*|нищий|нищая|(?<!(маск[а-яё]*|злобн[а-яё]*|костюм[а-яё]*|скин[а-яё]*|грим[а-яё]*)\s+)клоун[а-яё]*|днище|отброс[а-яё]*|выродк?[а-яё]*|сволоч[а-яё]*|лошар[а-яё]*|лошок|очкун[а-яё]*|очкошник[а-яё]*|сосунок|соплежуй|гомик[а-яё]*|хач|хачи|хачей|хачик[а-яё]*|чурк[аиуе]|чурками|хохол|хохл[ыауов]|хохлам|жид|жиды|жидов|жидяр[а-яё]*|урюк|чмошник[а-яё]*|быдл[а-яё]*|свин|тупица|тупорыл[а-яё]*|безмозгл[а-яё]*|недоумок|дегенерат[а-яё]*|аутист[а-яё]*|ущербн[а-яё]*|у[её]б(ок|к[аиуе]|ищ[а-яё]*|ан[а-яё]*|ки|ля)|залуп[а-яё]*|манд(а|ы|у|ой|авошк[а-яё]*)|чмыр[а-яё]*|лошпед[а-яё]*|крыс(а|ы|у|ой|ятин[а-яё]*)|псин[аыуе]|обезьян[аыуе]|н[иі]гг?ер[а-яё]*|нах(ер|рен|уй)?|пох(ер|рен|уй)?|д[иеэ]бил[а-яё]*|аутяр[а-яё]*|даун[её]н[а-яё]*|сосни|соск[аиуе]|ебл[ао][а-яё]*|пидрил[а-яё]*|мразот[а-яё]*|тупорог[а-яё]*|шл[ую]шк[а-яё]*|гей|геи|гейск[а-яё]*)(?![а-яё])|(^|[^а-яё])(шалав[а-яё]*|[хx][\*\.@#%_]+[йяуеёи]?[а-яё]*|п[\*\.@#%]+[зд][а-яё]*|бл[\*\.@#%]+[а-яё]*|[её][\*\.@#%]+[а-яё]{1,}|с[\*\.@#%]+к[аиуе]|ни\s?ху[йяеёи][а-яё]*|[ао]ху[еиё][а-яё]*|охер[еи][а-яё]*|хул[иь]|хуле|в[ьъ][её]б[а-яё]*|сосал[а-яё]*|сос[её]шь|[а-яё]{2,}[ао][её]б(ы|а|у|ом|ина|ище)?)(?![а-яё])/gi },
+    { k: 'insult', name: 'оскорбления / мат', c: '#e5484d', strict: true, re: /(^|[^а-яё])(ху[йяеёи][а-яё]*|на\s?ху[йя][а-яё]*|по\s?ху[йя][а-яё]*|п[ие]зд[а-яё]*|[её]б[ауеилн][а-яё]*|(за|по|на|от|вы|до|у|про|подъ|отъ|разъ|съ)[её]б(ал|ан|ыв|у|ут|ись|ать|ашь|ёт|ет|нул|нут|ош|ла|ли|ен)[а-яё]*|бл[яэ](дь?|ть|д[а-яё]*)?|бля[а-яё]*|сук[аиуе]|сучк[аиуе]|сучар[а-яё]*|мраз[а-яё]*|урод[а-яё]*|дебил[а-яё]*|долб[ао][её]б[а-яё]*|даун[а-яё]*|чмо[а-яё]*|гандон[а-яё]*|г[оа]ндон[а-яё]*|шлюх[а-яё]*|пид[оа]?р[а-яё]*|педик[а-яё]*|лох[аиуом]?|туп(ой|ая|ые|орыл[а-яё]*)|идиот[а-яё]*|кретин[а-яё]*|ублюд[а-яё]*|выбляд[а-яё]*|дерьм[а-яё]*|говн[а-яё]*|соси|сосать|отсоси[а-яё]*|скотин[а-яё]*|тварь|твари|овощ|ничтожеств[а-яё]*|к[оа]з[её]л[а-яё]*|козлин[а-яё]*|баран(ы|у|а|ом|ина|ов)?|свинь[яиюей]|свинота|мудак[а-яё]*|мудил[а-яё]*|мудозвон[а-яё]*|придур[а-яё]*|(?<!(^|[^а-яё])(в|во|по|на)\s+)дурак[а-яё]*|дура|дуры|дурой|шавк[а-яё]*|петух[а-яё]*|петушар[а-яё]*|чушпан[а-яё]*|чушк[а-яё]*|гнид[а-яё]*|падл[аыуо]|падаль|конч[еи]нн?[а-яё]*|конча|ебанат[а-яё]*|ебанько|хер(ня|ни|ов[а-яё]*|а)?|жоп[а-яё]*|сра(ть|л|ла|ли|ка|ку)|обосра[а-яё]*|засра[а-яё]*|ссыкл?[а-яё]*|ссать|шмар[а-яё]*|курв[а-яё]*|ч[её]рт|черти|чертила|чертяк[а-яё]*|(?<!(шкур[а-яё]*|рог[а-яё]*|мяс[а-яё]*|приманк[а-яё]*(\s+для)?|охот[а-яё]*(\s+на)?)\s+)(олень|оленя|оленем)|бомж[а-яё]*|нищеброд[а-яё]*|нищеб[её]р[а-яё]*|нищий|нищая|(?<!(маск[а-яё]*|злобн[а-яё]*|костюм[а-яё]*|скин[а-яё]*|грим[а-яё]*)\s+)клоун[а-яё]*|днище|отброс[а-яё]*|выродк?[а-яё]*|сволоч[а-яё]*|лошар[а-яё]*|лошок|очкун[а-яё]*|очкошник[а-яё]*|сосунок|соплежуй|гомик[а-яё]*|хач|хачи|хачей|хачик[а-яё]*|чурк[аиуе]|чурками|хохол|хохл[ыауов]|хохлам|жид|жиды|жидов|жидяр[а-яё]*|урюк|чмошник[а-яё]*|быдл[а-яё]*|свин|тупица|тупорыл[а-яё]*|безмозгл[а-яё]*|недоумок|дегенерат[а-яё]*|аутист[а-яё]*|ущербн[а-яё]*|у[её]б(ок|к[аиуе]|ищ[а-яё]*|ан[а-яё]*|ки|ля)|залуп[а-яё]*|манд(а|ы|у|ой|авошк[а-яё]*)|чмыр[а-яё]*|лошпед[а-яё]*|крыс(а|ы|у|ой|ятин[а-яё]*)|псин[аыуе]|обезьян[аыуе]|н[иі]гг?ер[а-яё]*|нах(ер|рен|уй)?|пох(ер|рен|уй)?|д[иеэ]бил[а-яё]*|аутяр[а-яё]*|даун[её]н[а-яё]*|сосни|соск[аиуе]|ебл[ао][а-яё]*|пидрил[а-яё]*|мразот[а-яё]*|тупорог[а-яё]*|шл[ую]шк[а-яё]*|гей|геи|гейск[а-яё]*)(?![а-яё])|(^|[^а-яёa-z0-9_])(шалав[а-яё]*|[хx][\*\.@#%]+[йяуеёи]?[а-яё]*|п[\*\.@#%]+[зд][а-яё]*|бл[\*\.@#%]+[а-яё]*|[её][\*\.@#%]+[а-яё]{1,}|с[\*\.@#%]+к[аиуе]|ни\s?ху[йяеёи][а-яё]*|[ао]ху[еиё][а-яё]*|охер[еи][а-яё]*|хул[иь]|хуле|в[ьъ][её]б[а-яё]*|сосал[а-яё]*|сос[её]шь|[а-яё]{2,}[ао][её]б(ы|а|у|ом|ина|ище)?)(?![а-яё])/gi },
     { k: 'family', name: 'про родных', c: '#e5484d', strict: true, re: /(тво[юяей]|ваш[ауеи])\s+(мат[ьи]|мамк[а-яё]*|мам[ауые]|бат[яюеи]|отц[ауе]|пап[ауые]|сестр[а-яё]*|семь[юяеи]|родн[а-яё]*|родител[а-яё]*)|(мать|мамку|мамаш[а-яё]*)\s+(тво[юяей]|ваш[ау])|(^|[^а-яё])(мамк[а-яё]*|мамаш[а-яё]*)(?![а-яё])|(^|[^а-яё])(сын|дочь|сынок)\s+(шалав|шлюх|суки|собаки|бляд)[а-яё]*|(^|[^а-яё])(мать|мамк[а-яё]*|мама)\s+(шалав|шлюх|бляд)[а-яё]*|(ебал|ебу|трахал|имел)[а-яё]*\s+(тво[юяей]\s+|ваш[ау]\s+)?(мат[ьи]|мамк[а-яё]*|мам[ауые]|сестр[а-яё]*)/gi },
     { k: 'threat', name: 'угрозы / деанон', c: '#e5484d', strict: true, re: /(^|[^а-яё])(убью|убьём|урою|зарежу|найду\s+тебя|приеду\s+к\s+тебе|вычислю|вычислим|по\s+айпи|по\s+ip|деанон[а-яё]*|сватн[а-яё]*|свата?|ддос[а-яё]*|ddos|взломаю|снесу\s+акк[а-яё]*|солью\s+(акк|данн|номер|адрес)[а-яё]*)(?![а-яё])/gi },
     { k: 'real', name: 'реал / продажа', c: '#e5484d', re: /за\s+реал|реал[а-яёa-z0-9_]*\s+(деньг|руб)|(прода[а-яёa-z0-9_]*|куплю|покупаю|скупаю|скупка|обмен[а-яёa-z0-9_]*)\s+(вирт[а-яё]*|акк?аунт[а-яё]*|акк[аиуе]?(?![а-яё]))|(вирт|акк|аккаунт|донат)\S*\s[^.!?\n]{0,25}(₽|руб|qiwi|киви|сбер|тиньк|юмани|yoomoney|на\s+карт)|(₽|руб\S*|на\s+карт\S*|qiwi|киви|сбер\S*|тиньк\S*|юмани)\s[^.!?\n]{0,30}(вирт\S*|\d+\s*кк(?![а-яё])|акк\S*|аккаунт\S*)|перевод[а-яёa-z0-9_]*\s+на\s+карт|(прода[а-яё]*|куплю|покупаю|выда[а-яё]*)\s+админк[а-яё]*|админк[а-яё]*\s+за\s+\S+|(^|[^а-яё])(очсп|(прода[а-яё]*|куплю|покупаю|скупаю|скупка|обмен[а-яё]*)\s+(ив|игров[а-яё]*\s+валют[а-яё]*)|донат[а-яё]*\s+(дешев|недорог|по\s+скидк|ниже)[а-яё]*|за\s+реальн(ые|ых)|за\s+реальн[а-яё]*\s+(деньг|руб|бабк|лаве)[а-яё]*|прода[а-яё]*\s+(свой\s+|мой\s+)?(акк?аунт[а-яё]*|акк[аиуе]?))(?![а-яё])/gi },
@@ -819,10 +819,13 @@ const LOGS_UI_CSS = `
 .vdl-row .sub { font-size: 11.5px; color: var(--tx-3); margin-top: 3px; }
 .vdl-mono { font-family: ui-monospace, Consolas, monospace; }
 .vdl-sus { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
-.vdl-sus-h { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; }
+.vdl-sus-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 6px; }
+.vdl-sus-h > * { flex: none; max-width: 100%; }
 .vdl-sus-h h4 { margin: 0; font-size: 13px; }
 .vdl-sus-r { padding: 8px 10px; margin: 6px 0; border-radius: 8px; background: rgba(255,255,255,.025); box-shadow: inset 2px 0 0 var(--c); }
-.vdl-sus-r .m { display: flex; gap: 10px; font-size: 11px; color: var(--tx-3); margin-bottom: 3px; }
+.vdl-sus-r .m { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; font-size: 11px; color: var(--tx-3); margin-bottom: 3px; }
+.vdl-sus-r .m > span { white-space: nowrap; }
+.vdl-sus-r .m .vdl-ctx-btn { margin-left: auto; white-space: nowrap; }
 .vdl-sus .vdl-desc mark { background: none; color: color-mix(in srgb, var(--c) 80%, #fff); font-weight: 650; border-bottom: 1px solid color-mix(in srgb, var(--c) 60%, transparent); padding: 0; }
 .vdl-sus .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .vdl-sus .chips .vdl-tag { cursor: pointer; flex: none; max-width: none; }
@@ -1148,17 +1151,18 @@ select.inp:focus { border-color: var(--acc); }
   .vdl-an .vdl-op { grid-template-columns: 88px 1fr; }
   .vdl-an .vdl-op .tg { grid-column: 2; justify-content: flex-start; }
   .vdl-an .vdl-sum .k { flex-basis: 30%; padding: 6px 10px; }
-  .vdl-an .vdl-tabs { overflow-x: auto; }
 }
 
 /* когда играет */
 .vdl-an .vdl-hours { height: 96px; gap: 4px; padding: 22px 2px 4px; position: relative; }
-.vdl-an .vdl-hours::before { content: ''; position: absolute; left: 0; bottom: 0; height: 3px; width: calc(25% - 2px); border-radius: 2px; background: color-mix(in srgb, #8b7cff 45%, transparent); pointer-events: none; }
 .vdl-an .vdl-hours i { position: relative; border-radius: 4px 4px 2px 2px; background: linear-gradient(180deg, color-mix(in srgb, var(--acc) 85%, #fff 0%), color-mix(in srgb, var(--acc) 35%, transparent)); transition: filter .15s; }
 .vdl-an .vdl-jr-row { padding-left: 10px; padding-right: 8px; }
 .vdl-an .vdl-hours i.z { background: rgba(255,255,255,.06); box-shadow: none; }
-.vdl-an .vdl-hours i.nt:not(.z) { background: linear-gradient(180deg, #8b7cff, color-mix(in srgb, #8b7cff 30%, transparent)); }
-.vdl-an .vdl-hours i:hover { filter: brightness(1.35); }
+.vdl-an .vdl-hours i { cursor: pointer; outline: none; }
+.vdl-an .vdl-hours i:hover, .vdl-an .vdl-hours i:focus { filter: brightness(1.35); }
+.vdl-an .vdl-hours i em { visibility: hidden; }
+.vdl-an .vdl-hours i.pk em, .vdl-an .vdl-hours i:hover em, .vdl-an .vdl-hours i:focus em { visibility: visible; }
+.vdl-an .vdl-hours:has(i:hover, i:focus) i.pk:not(:hover):not(:focus) em { visibility: hidden; }
 .vdl-an .vdl-hours i.pk { box-shadow: 0 0 14px -2px color-mix(in srgb, var(--acc) 70%, transparent); }
 .vdl-an .vdl-hours i em { display: block; position: absolute; left: 50%; bottom: 100%; transform: translate(-50%, -3px); font: 700 10.5px/1 Inter, system-ui, sans-serif; font-style: normal; color: var(--tx); }
 .vdl-an .vdl-hstat { display: flex; flex-wrap: wrap; gap: 6px 26px; padding: 8px 2px 10px; }
@@ -1171,15 +1175,20 @@ select.inp:focus { border-color: var(--acc); }
 .vdl-an .vdl-hmap .hl { font-size: 10px; color: var(--tx-3); }
 .vdl-an [data-l="hrs"] > .sub { display: none; }
 
+/* периоды на телефоне: ряды заполняются ровно, без одинокой кнопки сбоку */
+@media (max-width: 700px) {
+  .seg[data-g="rng"], .seg[data-g="days"] { flex-wrap: wrap; }
+  .seg[data-g="rng"] button, .seg[data-g="days"] button { flex: 1 1 auto; }
+}
 /* iOS: не увеличивать текст после скриншота / поворота */
 .v-root, .v-root * { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* сводка — ровная сетка ячеек */
 .vdl-an .vdl-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 6px; }
 .vdl-an .vdl-sum .k { padding: 8px 12px; border-radius: 10px; background: rgba(255,255,255,.028); }
 /* вкладки в одну строку */
-.vdl-an .vdl-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-.vdl-an .vdl-tabs::-webkit-scrollbar { display: none; }
-.vdl-an .vdl-tabs button { flex: 1 0 auto; padding: 0 12px; }
+.vdl-an .vdl-tabs { display: flex; max-width: none; flex-wrap: wrap; justify-content: center; overflow: visible; width: auto; row-gap: 4px; }
+.vdl-an .vdl-tabs button { flex: 0 1 auto; padding: 0 10px; }
+.vdl-an .vdl-tabs button.on::after { bottom: -3px; }
 @media (max-width: 700px) {
   .vdl-an .vdl-sum { grid-template-columns: repeat(2, 1fr); }
   .vdl-an .vdl-sum .k { padding: 7px 10px; }
@@ -2059,6 +2068,235 @@ function tradeDur(rows) {
 // час по Москве
 const mskHour = t => new Date(t + 3 * 3600e3).getUTCHours();
 // local — по часам компьютера (админ-действия), иначе по Москве
+// загрузка админ-действий: змейка сама ездит по сетке и ест яблочки
+function snakeLoader(host) {
+  const doc = host.ownerDocument;
+  const win = doc.defaultView;
+  const CELL = 14, GAP = 3, FIELD_H = 150, RADIUS = 10;
+  const STEP = 1000 / 8.5;                        // ~8.5 клеток в секунду
+  const GREEN = '#3ddc84', RED = '#ff5d6c';
+  const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+  const W = Math.floor(host.getBoundingClientRect().width || host.clientWidth || 330);
+  const cols = Math.floor(W / CELL), rows = Math.floor(FIELD_H / CELL);
+  const fw = cols * CELL, fh = rows * CELL;
+  const ox = (W - fw) / 2, oy = (FIELD_H - fh) / 2;
+  const total = cols * rows;
+  const dpr = win.devicePixelRatio || 1;
+
+  const canvas = doc.createElement('canvas');
+  canvas.style.cssText = `display:block;width:${W}px;height:${FIELD_H}px`;
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(FIELD_H * dpr);
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  host.appendChild(canvas);
+
+  const reduce = win.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const key = (x, y) => y * cols + x;
+  const inside = (x, y) => x >= 0 && y >= 0 && x < cols && y < rows;
+  const copy = cells => cells.map(c => ({ x: c.x, y: c.y }));
+
+  let snake = [], prev = [], apple = null, flashes = [];
+  let phase = 'in', fade = 0, acc = 0, last = null, spawnedAt = 0;
+  let raf = 0, stopped = false;
+
+  function rr(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function placeApple() {
+    const occ = new Uint8Array(total);
+    snake.forEach(c => { occ[key(c.x, c.y)] = 1; });
+    const free = [];
+    for (let i = 0; i < total; i++) if (!occ[i]) free.push(i);
+    const i = free.length ? free[Math.floor(Math.random() * free.length)] : -1;
+    apple = i < 0 ? null : { x: i % cols, y: Math.floor(i / cols) };
+  }
+
+  function spawn(now) {
+    const d = DIRS[Math.floor(Math.random() * 4)];
+    const cx = Math.min(cols - 4, Math.max(3, Math.floor(cols * (0.2 + 0.6 * Math.random()))));
+    const cy = Math.min(rows - 3, Math.max(2, Math.floor(rows * (0.2 + 0.6 * Math.random()))));
+    snake = [0, 1, 2].map(i => ({ x: cx - d[0] * i, y: cy - d[1] * i }));
+    prev = copy(snake);
+    flashes = [];
+    spawnedAt = now;
+    placeApple();
+  }
+
+  // BFS от головы к цели; возвращает первую клетку пути или null
+  function bfsStep(from, goal, blocked) {
+    const start = key(from.x, from.y);
+    const parent = new Int32Array(total).fill(-1);
+    parent[start] = start;
+    const q = [start];
+    for (let qi = 0; qi < q.length && parent[goal] === -1; qi++) {
+      const x = q[qi] % cols, y = Math.floor(q[qi] / cols);
+      for (const [dx, dy] of DIRS) {
+        const nx = x + dx, ny = y + dy;
+        if (!inside(nx, ny)) continue;
+        const n = key(nx, ny);
+        if (blocked[n] || parent[n] !== -1) continue;
+        parent[n] = q[qi];
+        q.push(n);
+      }
+    }
+    if (parent[goal] === -1) return null;
+    let c = goal;
+    while (parent[c] !== start) c = parent[c];
+    return { x: c % cols, y: Math.floor(c / cols) };
+  }
+
+  function chooseDir() {
+    const head = snake[0];
+    const blocked = new Uint8Array(total);
+    for (let i = 0; i < snake.length - 1; i++) blocked[key(snake[i].x, snake[i].y)] = 1;
+    if (apple) {
+      const next = bfsStep(head, key(apple.x, apple.y), blocked);
+      if (next) return { x: next.x - head.x, y: next.y - head.y };
+    }
+    const safe = DIRS.map(([x, y]) => ({ x, y })).filter(d => {
+      const nx = head.x + d.x, ny = head.y + d.y;
+      return inside(nx, ny) && !blocked[key(nx, ny)];
+    });
+    return safe.length ? safe[Math.floor(Math.random() * safe.length)] : null;
+  }
+
+  function step(now) {
+    const old = copy(snake);
+    const nd = chooseDir();
+    if (!nd || snake.length > total * 0.4 || now - spawnedAt > 45000) {
+      phase = 'out';                              // плавно гаснем и начинаем заново
+      prev = copy(snake);
+      acc = 0;
+      return;
+    }
+    const head = { x: old[0].x + nd.x, y: old[0].y + nd.y };
+    const ate = apple && head.x === apple.x && head.y === apple.y;
+    snake = [head, ...(ate ? old : old.slice(0, -1))];
+    prev = old;
+    if (ate) {
+      flashes.push({ x: apple.x, y: apple.y, t: now });
+      placeApple();
+    }
+  }
+
+  function update(dt, now) {
+    if (phase === 'in') {
+      fade = Math.min(1, fade + dt / 500);
+      if (fade >= 1) phase = 'run';
+    } else if (phase === 'out') {
+      fade = Math.max(0, fade - dt / 700);
+      if (fade <= 0) { spawn(now); phase = 'in'; }
+    } else {
+      acc += dt;
+      while (acc >= STEP && phase === 'run') { acc -= STEP; step(now); }
+    }
+  }
+
+  function draw(now) {
+    const k = Math.min(1, acc / STEP);
+    ctx.globalAlpha = 1;
+    ctx.clearRect(0, 0, W, FIELD_H);
+
+    ctx.save();                                   // сетка со скруглённым краем
+    rr(ox, oy, fw, fh, RADIUS);
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(255,255,255,.035)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = 0; x <= cols; x++) { ctx.moveTo(ox + x * CELL + .5, oy); ctx.lineTo(ox + x * CELL + .5, oy + fh); }
+    for (let y = 0; y <= rows; y++) { ctx.moveTo(ox, oy + y * CELL + .5); ctx.lineTo(ox + fw, oy + y * CELL + .5); }
+    ctx.stroke();
+    ctx.restore();
+
+    if (apple) {                                  // яблоко с мягким пульсом
+      const s = (CELL - GAP) * (0.9 + 0.07 * Math.sin(now / 380));
+      const cx = ox + (apple.x + .5) * CELL, cy = oy + (apple.y + .5) * CELL;
+      ctx.globalAlpha = fade;
+      ctx.fillStyle = RED;
+      rr(cx - s / 2, cy - s / 2, s, s, 3);
+      ctx.fill();
+    }
+
+    const n = snake.length;
+    for (let i = n - 1; i >= 0; i--) {            // от хвоста к голове
+      const a = prev[Math.min(i, prev.length - 1)], b = snake[i];
+      const x = a.x + (b.x - a.x) * k, y = a.y + (b.y - a.y) * k;
+      ctx.globalAlpha = fade * (1 - 0.65 * i / Math.max(1, n - 1));
+      ctx.fillStyle = GREEN;
+      rr(ox + x * CELL + GAP / 2, oy + y * CELL + GAP / 2, CELL - GAP, CELL - GAP, 3);
+      ctx.fill();
+    }
+
+    flashes = flashes.filter(f => now - f.t < 350);
+    for (const f of flashes) {                    // короткая вспышка при съедании
+      const p = (now - f.t) / 350;
+      const s = (CELL - GAP) * (1 + 0.9 * p);
+      const cx = ox + (f.x + .5) * CELL, cy = oy + (f.y + .5) * CELL;
+      ctx.globalAlpha = fade * (1 - p) * 0.8;
+      ctx.strokeStyle = RED;
+      ctx.lineWidth = 1.5;
+      rr(cx - s / 2, cy - s / 2, s, s, 4);
+      ctx.stroke();
+    }
+  }
+
+  function stop() {
+    if (stopped) return;
+    stopped = true;
+    win.cancelAnimationFrame(raf);
+    canvas.remove();
+  }
+
+  function frame(now) {
+    if (stopped) return;
+    if (!canvas.isConnected) return stop();       // host перезаписали — выходим
+    const dt = last === null ? 0 : Math.min(100, now - last);
+    last = now;
+    update(dt, now);
+    draw(now);
+    raf = win.requestAnimationFrame(frame);
+  }
+
+  spawn(win.performance.now());
+  if (reduce) {                                   // статичный кадр без движения
+    phase = 'run';
+    fade = 1;
+    for (let i = 0; i < 25; i++) step(0);
+    flashes = [];
+    prev = copy(snake);
+    acc = 0;
+    draw(0);
+    return stop;
+  }
+  phase = 'in';
+  raf = win.requestAnimationFrame(frame);
+  return stop;
+}
+// у каждой вкладки своя прокрутка: переход не переносит в середину другой вкладки
+function tabScroll(root, tabsEl, from, to, sw, sel) {
+    const pane = root.closest('.pane');
+    if (!pane) return sw();
+    if (from == null) root.__ts = {};
+    const mem = root.__ts;
+    if (from != null && from !== to) mem[from] = pane.scrollTop;
+    sw();
+    if (from === to) return;
+    const box = root.querySelector(sel(to));
+    if (mem[to] != null) pane.scrollTop = mem[to];
+    else if (box) {
+        const lim = box.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop - tabsEl.offsetHeight - 8;
+        if (pane.scrollTop > lim) pane.scrollTop = Math.max(0, lim);
+    }
+}
 function hoursHtml(times, local) {
     const hr = local ? t => new Date(t).getHours() : mskHour, tz = local ? '' : ' МСК';
     const hrs = Array(24).fill(0);
@@ -2083,7 +2321,7 @@ function hoursHtml(times, local) {
         : '';
     return {
         peak,
-        html: `<div class="vdl-hours">${hrs.map((n, h) => `<i class="${n ? '' : 'z'}${h === peak ? ' pk' : ''}${h < 6 ? ' nt' : ''}" style="height:${max ? Math.max(6, Math.round((n / max) * 100)) : 6}%" title="${h}:00–${h}:59${tz} — ${n}">${h === peak ? `<em>${n}</em>` : ''}</i>`).join('')}</div>
+        html: `<div class="vdl-hours">${hrs.map((n, h) => `<i tabindex="-1" class="${n ? '' : 'z'}${h === peak ? ' pk' : ''}" style="height:${max ? Math.max(6, Math.round((n / max) * 100)) : 6}%" title="${h}:00–${h}:59${tz} — ${n}">${n ? `<em>${n}</em>` : ''}</i>`).join('')}</div>
                <div class="vdl-hours-l"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>${new2}`
     };
 }
@@ -2549,10 +2787,14 @@ const Panel = {
                     box.querySelector('[data-a="retry"]').onclick = () => show(t);
                 }));
             };
+            let cur = null;
             const show = t => {
                 this.tab = t;
-                tabs.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === t));
-                o.querySelectorAll('[data-tab]').forEach(x => (x.hidden = x.dataset.tab !== t));
+                tabScroll(o, tabs, cur, t, () => {
+                    tabs.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === t));
+                    o.querySelectorAll('[data-tab]').forEach(x => (x.hidden = x.dataset.tab !== t));
+                }, v => `[data-tab="${v}"]`);
+                cur = t;
                 start(t);
             };
             tabs.querySelectorAll('button').forEach(b => (b.onclick = () => show(b.dataset.v)));
@@ -4312,6 +4554,7 @@ const AdminView = {
         const alive = () => gen === this._gen;
         const out = this.scrim.querySelector('.vdl-out');
         out.innerHTML = '';
+        const stopSnake = NewLook.on() ? snakeLoader(out.appendChild(document.createElement('div'))) : null;
         try {
             // номера категорий ещё не известны — сначала ищем их на сайте
             if (this.resolve().some(c => !c.id && !c.opt && this.ids()[c.k] !== '-')) {
@@ -4424,6 +4667,7 @@ const AdminView = {
             this.prog('', gen);
             this.msg('Не получилось: ' + e.message);
         } finally {
+            if (stopSnake) stopSnake();
             if (this._busyGen === gen) {
                 this.busy = false;
                 runBtn(this.scrim, false, 'Посчитать');
@@ -4936,10 +5180,14 @@ const AdminView = {
         };
         drawList();
         const tabs = out.querySelector('[data-g="atab"]');
+        let cur = null;
         const show = t => {
             d.tab = t;
-            tabs.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === t));
-            out.querySelectorAll('[data-at]').forEach(x => (x.hidden = x.dataset.at !== t));
+            tabScroll(out, tabs, cur, t, () => {
+                tabs.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === t));
+                out.querySelectorAll('[data-at]').forEach(x => (x.hidden = x.dataset.at !== t));
+            }, v => `[data-at="${v}"]`);
+            cur = t;
         };
         tabs.querySelectorAll('button').forEach(bt => (bt.onclick = () => show(bt.dataset.v)));
         show(d.tab || 'cat');
