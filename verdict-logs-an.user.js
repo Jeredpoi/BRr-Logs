@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.113
+// @version      1.2.114
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды) и подсчёт админ-действий за период, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.113
+// @version      1.2.114
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды) и подсчёт админ-действий за период, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.113';
+const VERSION = '1.2.114';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -5093,6 +5093,23 @@ html.vdl-rail-on::-webkit-scrollbar { width: 0 !important; height: 0 !important;
 .vdl-split::after { content: ""; position: absolute; left: 4px; top: 50%; width: 3px; height: 54px; margin-top: -27px; border-radius: 3px; background: rgba(255,255,255,.22); transition: background .12s, height .12s; }
 .vdl-split:hover::after, .vdl-split.drag::after { background: ${acc}; height: 90px; margin-top: -45px; }
 .vdl-split.drag { cursor: col-resize; }
+/* фильтры: своя прокрутка, если не влезают по высоте */
+html body #log-filter { max-height: calc(100vh - 56px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.2) transparent; }
+/* открыт список категорий — панель не обрезает его (он шире панели) */
+html body :is(#log-filter, #log-filter-section):has(.multiselect.is-open) { overflow: visible !important; }
+/* «Категория»: большой список в три колонки поверх таблицы, закреплённые — сверху */
+html body #log-filter-form .multiselect { --ms-max-height: min(62vh, 660px); }
+html body #log-filter-form .multiselect-dropdown { left: auto !important; right: 0 !important; width: min(640px, calc(100vw - 40px)) !important; max-height: min(62vh, 660px) !important; overflow-y: auto !important; border-radius: 12px !important; padding: 6px !important; }
+html body #log-filter-form .multiselect-options { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; }
+html body #log-filter-form .multiselect-option { position: relative; border-radius: 8px; padding: 7px 26px 7px 10px !important; font-size: 13px; line-height: 1.25; min-height: 0 !important; }
+html body #log-filter-form .multiselect-option.vdl-any { order: -2; grid-column: 1 / -1; }
+html body #log-filter-form .multiselect-option.vdl-pinned { order: -1; background: color-mix(in srgb, ${acc} 14%, transparent) !important; }
+html body #log-filter-form .multiselect-option.vdl-pinned.is-selected { background: ${acc} !important; }
+html body #log-filter-form .vdl-pin { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 13px; line-height: 1; padding: 3px; color: rgba(232,234,238,.28); opacity: 0; cursor: pointer; transition: opacity .1s, color .1s; }
+html body #log-filter-form .multiselect-option:hover .vdl-pin, html body #log-filter-form .vdl-pinned .vdl-pin { opacity: 1; }
+html body #log-filter-form .vdl-pinned .vdl-pin { color: #ffc940; }
+html body #log-filter-form .vdl-pin:hover { color: #ffc940; }
+@media (max-width: 700px) { html body #log-filter-form .multiselect-options { grid-template-columns: 1fr 1fr; } html body #log-filter-form .vdl-pin { opacity: 1; } }
 .vdl-fx { margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.08); display: grid; gap: 12px; }
 .vdl-fx[hidden] { display: none; }
 .vdl-fx-sec[hidden] { display: none; }
@@ -5399,8 +5416,7 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
         this.qmo.observe(document.body, { childList: true, subtree: true });
     },
 
-    // под фильтрами: действия с игроком из поля «Игрок», быстрые категории, недавние ники
-    FX_CATS: ['RP чат', 'NonRP чат', 'Трейды', 'Подключения/Отключения', 'Взаимодействие с игроками', 'Банковская система', 'Античит'],
+    // под фильтрами: действия с игроком из поля «Игрок», недавние ники
     // перетаскиваемая граница между таблицей и фильтрами: ширина панели — в --vdl-fw, запоминается
     splitter() {
         const sec = document.querySelector('#log-filter-section');
@@ -5443,8 +5459,45 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
         if (sp.nextElementSibling !== sec) wrap.insertBefore(sp, sec);
         sp.hidden = getComputedStyle(sec).display === 'none' || getComputedStyle(sec).position === 'fixed';
     },
+    // «Категория» сайта: звёздочка у пункта — закрепить сверху списка
+    catPins() {
+        const ul = document.querySelector('#log-filter-form .multiselect-options');
+        if (!ul) return;
+        const pins = Store.get('catPins', []);
+        ul.querySelectorAll('.multiselect-option').forEach(li => {
+            const t = (li.querySelector('span') || li).textContent.trim();
+            if (/любая/i.test(t)) return li.classList.add('vdl-any');
+            let st = li.querySelector('.vdl-pin');
+            if (!st) {
+                st = document.createElement('i');
+                st.className = 'vdl-pin';
+                st.textContent = '★';
+                li.appendChild(st);
+            }
+            const on = pins.includes(t);
+            li.classList.toggle('vdl-pinned', on);
+            st.title = on ? 'Открепить' : 'Закрепить сверху';
+        });
+        if (this._pinHook) return;
+        this._pinHook = true;
+        // клик по звёздочке не выбирает категорию (перехват до обработчиков сайта)
+        const stop = e => {
+            const st = e.target.closest && e.target.closest('#log-filter-form .vdl-pin');
+            if (!st) return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            if (e.type !== 'click') return;
+            const li = st.closest('.multiselect-option');
+            const t = (li.querySelector('span') || li).textContent.replace('★', '').trim();
+            const cur = Store.get('catPins', []);
+            Store.set('catPins', cur.includes(t) ? cur.filter(x => x !== t) : [...cur, t]);
+            this.catPins();
+        };
+        ['pointerdown', 'mousedown', 'mouseup', 'click'].forEach(ev => document.addEventListener(ev, stop, true));
+    },
     filterTools() {
         this.splitter();
+        this.catPins();
         const box = document.querySelector('#log-filter');
         const form = document.querySelector('#log-filter-form');
         if (!box || !form) return;
@@ -5453,8 +5506,6 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
             fx = document.createElement('div');
             fx.className = 'vdl-fx';
             fx.innerHTML = `<div class="vdl-fx-sec" data-s="pl"><div class="vdl-fx-t">Игрок</div><div class="vdl-fx-row" data-r="pl"></div></div>
-              <div class="vdl-fx-sec" data-s="cat"><div class="vdl-fx-t">Категория</div><div class="vdl-fx-row" data-r="cat"></div></div>
-              <div class="vdl-fx-sec" data-s="tpl"><div class="vdl-fx-t">Шаблоны</div><div class="vdl-fx-row" data-r="tpl"></div></div>
               <div class="vdl-fx-sec" data-s="rec"><div class="vdl-fx-t">Недавние</div><div class="vdl-fx-row" data-r="rec"></div></div>`;
             form.after(fx);
             // поиск запомним по нажатию «Применить» (и Enter в форме)
@@ -5490,18 +5541,6 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
         const desc = document.querySelector('#log-filter-form textarea');
         return { cat: this.curCat(), nick: nk ? nk.value.trim() : '', id: v(/^ID/i), ip: v(/^IP/i), desc: desc ? desc.value.trim() : '' };
     },
-    tplName(t) {
-        return [t.cat, t.nick, t.id && 'ID ' + t.id, t.ip, t.desc && '«' + t.desc.slice(0, 18) + '»'].filter(Boolean).join(' · ');
-    },
-    useTpl(t) {
-        if (t.cat) this.pickCat(t.cat);
-        const set = (el, v) => el && this.setField(el, v || '');
-        set(this.nickInput(), t.nick);
-        set(this.field(/^ID/i), t.id);
-        set(this.field(/^IP/i), t.ip);
-        set(document.querySelector('#log-filter-form textarea'), t.desc);
-        setTimeout(() => this.apply(), 80);
-    },
     nickInput() {
         return document.querySelector('#playerNameInput, #log-filter-form input[name="player_name__exact"]');
     },
@@ -5523,7 +5562,7 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
     // категория — пунктом выпадающего списка сайта
     pickCat(name) {
         const ms = document.querySelector('#log-filter-form .multiselect');
-        const li = [...document.querySelectorAll('#log-filter-form .multiselect-option')].find(x => x.textContent.trim() === name);
+        const li = [...document.querySelectorAll('#log-filter-form .multiselect-option')].find(x => (x.querySelector('span') || x).textContent.trim() === name);
         if (!ms || !li) return false;
         ms.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
         ms.focus();
@@ -5558,7 +5597,7 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
         const ip = ipIn ? ipIn.value.trim() : '',
             pid = idIn ? idIn.value.trim() : '';
         const cur = this.snap();
-        const sig = [nick, ip, pid, JSON.stringify(cur), fx._all ? 1 : 0, JSON.stringify(Store.get('fxTpl', [])), Store.get('fxRecent', []).join(','), document.querySelectorAll('#log-filter-form .multiselect-option').length].join('|');
+        const sig = [nick, ip, pid, JSON.stringify(cur), Store.get('fxRecent', []).join(','), document.querySelectorAll('#log-filter-form .multiselect-option').length].join('|');
         if (fx._sig === sig) return;
         fx._sig = sig;
         let n = sec(
@@ -5573,52 +5612,6 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
                       ...(HAS.an && /^\d{2,}$/.test(pid) ? [btn('Аналитика по ID', () => Panel.open('id', pid), true)] : [])
                   ]
         );
-        // только категории, которые есть в списке сайта
-        const have = new Set([...document.querySelectorAll('#log-filter-form .multiselect-option')].map(x => x.textContent.trim()));
-        // частые: свои по числу поисков, затем основные; «Все» — весь список сайта
-        const use = Store.get('fxCatUse', {});
-        const used = Object.keys(use).filter(c => have.has(c)).sort((a, b) => use[b] - use[a]);
-        const top = [...new Set([...used, ...this.FX_CATS.filter(c => have.has(c))])].slice(0, 9);
-        const list = fx._all ? [...have].filter(c => c && !/любая/i.test(c)) : top;
-        const catBtn = c => {
-            const b = btn(c, () => this.pickCat(c) && setTimeout(() => this.apply(), 60));
-            if (c === cur.cat) b.classList.add('on');
-            return b;
-        };
-        const more = btn(fx._all ? 'Свернуть' : 'Все ▾', () => {
-            fx._all = !fx._all;
-            fx._sig = '';
-            this.fillFx();
-        });
-        more.classList.add('ghost');
-        n += sec('cat', list.length ? [...list.map(catBtn), more] : []);
-        // шаблоны: сохранить текущий набор фильтров и применять в один клик
-        const tpls = Store.get('fxTpl', []);
-        const has = cur.cat || cur.nick || cur.id || cur.ip || cur.desc;
-        const same = t => ['cat', 'nick', 'id', 'ip', 'desc'].every(k => (t[k] || '') === cur[k]);
-        const tb = tpls.map((t, i) => {
-            const b = btn(this.tplName(t), () => this.useTpl(t));
-            if (same(t)) b.classList.add('on');
-            const x = document.createElement('span');
-            x.className = 'vdl-fx-x';
-            x.textContent = '×';
-            x.onclick = e => {
-                e.stopPropagation();
-                Store.set('fxTpl', Store.get('fxTpl', []).filter((_, j) => j !== i));
-                this.fillFx();
-            };
-            b.appendChild(x);
-            return b;
-        });
-        if (has && !tpls.some(same)) {
-            const add = btn('＋ Сохранить текущие', () => {
-                Store.set('fxTpl', [Object.assign({}, cur), ...Store.get('fxTpl', [])].slice(0, 10));
-                this.fillFx();
-            });
-            add.classList.add('ghost');
-            tb.push(add);
-        }
-        n += sec('tpl', tb);
         const rec = Store.get('fxRecent', []).filter(x => x.toLowerCase() !== nick.toLowerCase());
         n += sec(
             'rec',
