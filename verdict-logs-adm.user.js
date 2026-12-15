@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.117
+// @version      1.2.118
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды) и подсчёт админ-действий за период, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.117
+// @version      1.2.118
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды) и подсчёт админ-действий за период, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.117';
+const VERSION = '1.2.118';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -5508,6 +5508,64 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
             this.catPins();
         };
         ['pointerdown', 'mousedown', 'mouseup', 'click'].forEach(ev => document.addEventListener(ev, stop, true));
+        const big = () => document.documentElement.classList.contains('vdl-bigcat');
+        const items = () => [...document.querySelectorAll('#log-filter-form .multiselect-option')].filter(li => li.offsetParent);
+        // открыли список: закреплённые сверху видны, если выбранная категория и так помещается в первый экран
+        const opened = () =>
+            setTimeout(() => {
+                const dd = document.querySelector('#log-filter-form .multiselect.is-open .multiselect-dropdown');
+                if (!dd || !big()) return;
+                const sel = dd.querySelector('.multiselect-option.is-selected');
+                const r = sel && sel.getBoundingClientRect(),
+                    d = dd.getBoundingClientRect();
+                if (!sel || sel.dataset.vdl === 'pin' || r.bottom - d.top + dd.scrollTop <= dd.clientHeight) dd.scrollTop = 0;
+            }, 40);
+        document.addEventListener('mousedown', e => e.target.closest && e.target.closest('#log-filter-form .multiselect') && !e.target.closest('.multiselect-dropdown') && opened(), true);
+        document.addEventListener('focusin', e => e.target.closest && e.target.closest('#log-filter-form .multiselect') && opened(), true);
+        // стрелки — по тому, как пункты стоят на экране (три колонки, закреплённые сверху), а не по порядку сайта
+        document.addEventListener(
+            'keydown',
+            e => {
+                if (!big() || !/^Arrow(Up|Down|Left|Right)$/.test(e.key)) return;
+                const ms = e.target.closest && e.target.closest('#log-filter-form .multiselect.is-open');
+                if (!ms) return;
+                const all = items();
+                if (!all.length) return;
+                const box = li => li.getBoundingClientRect();
+                const cur = ms.querySelector('.multiselect-option.is-pointed');
+                if (e.key.endsWith('Left') || e.key.endsWith('Right')) {
+                    // влево/вправо по полю поиска — как обычно, если в нём есть текст
+                    if (e.target.value) return;
+                }
+                const vis = all.map(li => ({ li, r: box(li) })).sort((a, b) => a.r.top - b.r.top || a.r.left - b.r.left);
+                let next = null;
+                if (!cur) next = vis[0].li;
+                else {
+                    const c = box(cur),
+                        i = vis.findIndex(v => v.li === cur);
+                    if (e.key === 'ArrowRight') next = (vis[i + 1] || {}).li;
+                    else if (e.key === 'ArrowLeft') next = (vis[i - 1] || {}).li;
+                    else {
+                        const down = e.key === 'ArrowDown';
+                        const row = vis.filter(v => (down ? v.r.top > c.top + 4 : v.r.bottom < c.bottom - 4));
+                        if (row.length) {
+                            const ty = down ? Math.min(...row.map(v => v.r.top)) : Math.max(...row.map(v => v.r.top));
+                            const line = row.filter(v => Math.abs(v.r.top - ty) < 4);
+                            const cx = c.left + c.width / 2;
+                            next = line.sort((a, b) => Math.abs(a.r.left + a.r.width / 2 - cx) - Math.abs(b.r.left + b.r.width / 2 - cx))[0].li;
+                        }
+                    }
+                }
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                if (!next) return;
+                // подсветку сайт ставит по наведению — так же и выбираем пункт
+                next.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
+                next.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+                next.scrollIntoView({ block: 'nearest' });
+            },
+            true
+        );
     },
     filterTools() {
         this.splitter();
