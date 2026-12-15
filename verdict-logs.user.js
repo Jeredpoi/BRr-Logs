@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.120
+// @version      1.2.121
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.120
+// @version      1.2.121
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.120';
+const VERSION = '1.2.121';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -3981,19 +3981,33 @@ const AdminView = {
                     work: r.filter(x => /тип:\s*в\s+работе/i.test(T(x))).length
                 };
             }
-            // «Ивенты и квесты»: в счёт не идут, но в журнале — участие в ивентах в рабочее время помечается
-            let events = [];
-            if (!ready.some(c => String(c.id) === String(evCat.id))) {
-                const r = await Api.all({ player_name__exact: nick, category_id__exact: evCat.id, ...range }, 20, (p, n) => this.prog(`Ивенты: страница ${p}, записей ${n}…`, gen), null, alive, 0, { strict: true }).catch(() => []);
-                if (!alive()) return;
-                if (!r.noAccess) events = r.filter(x => x.category_id == null || String(x.category_id) === String(evCat.id)).map(x => (x.category_id == null ? Object.assign({}, x, { category_id: evCat.id }) : x));
+            // «Ивенты и квесты»: в счёт не идут, но в журнале — участие в ивентах в рабочее время помечается.
+            // Мероприятия администрации (телепорт на МП, победа, выход) пишутся в «Награды и календарь» (7) — берём их тоже
+            let events = [],
+                evErr = '';
+            const evSrc = [{ id: evCat.id, q: {} }, { id: '7', q: { transaction_desc__ilike: '%мероприят%' } }].filter(c => !ready.some(x => String(x.id) === String(c.id)));
+            for (const c of evSrc) {
+                try {
+                    const r = await Api.all({ player_name__exact: nick, category_id__exact: c.id, ...c.q, ...range }, 20, (p, n) => this.prog(`Ивенты: страница ${p}, записей ${n}…`, gen), null, alive, 0, { strict: true });
+                    if (!alive()) return;
+                    if (r.noAccess) continue;
+                    r.forEach(x => {
+                        if (x.category_id != null && String(x.category_id) !== String(c.id)) return;
+                        if (c.id === '7' && !/мероприят/i.test(String(x.transaction_desc || ''))) return;
+                        events.push(x.category_id == null ? Object.assign({}, x, { category_id: c.id }) : x);
+                    });
+                } catch (e) {
+                    if (!alive()) return;
+                    evErr = e.message || String(e);
+                }
             }
             // слежка: что админ писал в чатах, пока следил за игроком («Начал следить за X» → «Закончил следить»)
             const spec = await this.specMsgs(nick, own, range, gen, alive, new Set(ready.map(c => String(c.id)))).catch(() => []);
             if (!alive()) return;
             this.prog('', gen);
             Notify.done(this.scrim, 'Админ-действия готовы', `${nick}: ${own.length} ${plural(own.length, 'запись', 'записи', 'записей')} за период`);
-            this.render(out, { nick, a, b, ta, tb, range, all: own, own, events, spec, cats, capped, more, addRows, repInfo, noAccess, tab: (this.last && this.last.tab) || 'cat' });
+            this.render(out, { nick, a, b, ta, tb, range, all: own, own, events, evErr, spec, cats, capped, more, addRows, repInfo, noAccess, tab: (this.last && this.last.tab) || 'cat' });
+            if (evErr) toast('Ивенты не загрузились: ' + evErr, 'err');
         } catch (e) {
             if (!alive()) return;
             this.prog('', gen);
@@ -4298,7 +4312,7 @@ const AdminView = {
             return 'act';
         };
         // ивент в рабочее время админа (08:00–20:00 МСК) — нарушение
-        const isEvent = r => String(r.category_id) === '35' || /ивент|квест/i.test(String(catName(r) || ''));
+        const isEvent = r => String(r.category_id) === '35' || /ивент|квест/i.test(String(catName(r) || '')) || (String(r.category_id) === '7' && /мероприят/i.test(String(r.transaction_desc || '')));
         const WORK = [8, 20];
         const viol = r => {
             if (!isEvent(r)) return false;
@@ -4558,6 +4572,8 @@ const AdminView = {
         out.querySelector('[data-a="copy"]').onclick = () => {
             const L = [`Админ-действия ${nick} · ${a === b ? ru(a) : `${ru(a)} — ${ru(b)}`} (МСК) · сервер ${Api.server()}`, `Всего: ${own.length}, дней с действиями: ${active} из ${days.length}`];
             cats.filter(g => !g.off).forEach(g => L.push(`• ${nm(g.k)}: ${g.n}`));
+            const evW = own.concat(d.events || []).filter(viol);
+            if (evW.length) L.push(`Ивенты в рабочее время (08:00–20:00 МСК): ${evW.length}`);
             const acts = own.filter(r => actIds.has(String(r.category_id)));
             if (acts.length) {
                 L.push(`Действий без сообщений в чатах: ${acts.length}`);
