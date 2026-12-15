@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.114
+// @version      1.2.115
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.114
+// @version      1.2.115
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.114';
+const VERSION = '1.2.115';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -6440,8 +6440,9 @@ html.vdl-rail-on::-webkit-scrollbar { width: 0 !important; height: 0 !important;
 .vdl-rail b { position: absolute; right: 2px; width: 12px; min-height: 48px; border-radius: 8px; background: color-mix(in srgb, ${acc} 70%, transparent); box-shadow: 0 0 0 1px rgba(0,0,0,.35); cursor: grab; transition: width .12s, background .12s; }
 .vdl-rail:hover b, .vdl-rail.drag b { width: 14px; right: 1px; background: ${acc}; }
 .vdl-rail.drag b { cursor: grabbing; }
-.vdl-split::after { content: ""; position: absolute; left: 4px; top: 50%; width: 3px; height: 54px; margin-top: -27px; border-radius: 3px; background: rgba(255,255,255,.22); transition: background .12s, height .12s; }
-.vdl-split:hover::after, .vdl-split.drag::after { background: ${acc}; height: 90px; margin-top: -45px; }
+.vdl-split::after { content: ""; position: absolute; left: 4px; top: 50%; width: 3px; height: 36px; margin-top: -18px; border-radius: 3px; background: rgba(255,255,255,.22); transition: background .12s, height .12s; }
+.vdl-split:hover::after, .vdl-split.drag::after { background: ${acc}; height: 56px; margin-top: -28px; }
+body:has(#log-filter-form .multiselect.is-open) .vdl-split { visibility: hidden; }
 .vdl-split.drag { cursor: col-resize; }
 /* фильтры: своя прокрутка, если не влезают по высоте */
 html body #log-filter { max-height: calc(100vh - 56px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.2) transparent; }
@@ -6449,16 +6450,19 @@ html body #log-filter { max-height: calc(100vh - 56px); overflow-y: auto; oversc
 html body :is(#log-filter, #log-filter-section):has(.multiselect.is-open) { overflow: visible !important; }
 /* «Категория»: большой список в три колонки поверх таблицы, закреплённые — сверху */
 html body #log-filter-form .multiselect { --ms-max-height: min(62vh, 660px); }
-html body #log-filter-form .multiselect-dropdown { left: auto !important; right: 0 !important; width: min(640px, calc(100vw - 40px)) !important; max-height: min(62vh, 660px) !important; overflow-y: auto !important; border-radius: 12px !important; padding: 6px !important; }
-html body #log-filter-form .multiselect-options { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; }
-html body #log-filter-form .multiselect-option { position: relative; border-radius: 8px; padding: 7px 26px 7px 10px !important; font-size: 13px; line-height: 1.25; min-height: 0 !important; }
-html body #log-filter-form .multiselect-option.vdl-any { order: -2; grid-column: 1 / -1; }
-html body #log-filter-form .multiselect-option.vdl-pinned { order: -1; background: color-mix(in srgb, ${acc} 14%, transparent) !important; }
-html body #log-filter-form .multiselect-option.vdl-pinned.is-selected { background: ${acc} !important; }
-html body #log-filter-form .vdl-pin { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 13px; line-height: 1; padding: 3px; color: rgba(232,234,238,.28); opacity: 0; cursor: pointer; transition: opacity .1s, color .1s; }
-html body #log-filter-form .multiselect-option:hover .vdl-pin, html body #log-filter-form .vdl-pinned .vdl-pin { opacity: 1; }
-html body #log-filter-form .vdl-pinned .vdl-pin { color: #ffc940; }
-html body #log-filter-form .vdl-pin:hover { color: #ffc940; }
+html body #log-filter-form .multiselect-dropdown { left: auto !important; right: 0 !important; width: min(660px, calc(100vw - 40px)) !important; max-height: min(62vh, 660px) !important; overflow-y: auto !important; border: 1px solid rgba(255,255,255,.16) !important; border-radius: 12px !important; padding: 8px !important; z-index: 2147483000 !important; scrollbar-width: thin; }
+html body #log-filter-form .multiselect-options { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+html body #log-filter-form .multiselect-option { position: relative; border-radius: 8px; padding: 7px 28px 7px 10px !important; font-size: 13px; line-height: 1.25; min-height: 0 !important; border: 1px solid rgba(255,255,255,.07) !important; background: rgba(255,255,255,.025) !important; transition: none !important; }
+html body #log-filter-form .multiselect-option.is-pointed { background: rgba(255,255,255,.09) !important; border-color: rgba(255,255,255,.22) !important; }
+html body #log-filter-form .multiselect-option.is-selected { background: ${acc} !important; border-color: ${acc} !important; color: ${accTx} !important; }
+html body #log-filter-form .multiselect-option[data-vdl="any"] { order: -2; grid-column: 1 / -1; }
+html body #log-filter-form .multiselect-option[data-vdl="pin"] { order: -1; border-color: color-mix(in srgb, ${acc} 55%, transparent) !important; background: color-mix(in srgb, ${acc} 13%, transparent) !important; }
+html body #log-filter-form .multiselect-option[data-vdl="pin"].is-pointed { background: color-mix(in srgb, ${acc} 24%, transparent) !important; }
+html body #log-filter-form .multiselect-option[data-vdl="pin"].is-selected { background: ${acc} !important; }
+html body #log-filter-form .vdl-pin { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; font-style: normal; font-size: 13px; line-height: 1; color: rgba(232,234,238,.3); opacity: 0; cursor: pointer; }
+html body #log-filter-form .multiselect-option:hover .vdl-pin, html body #log-filter-form .multiselect-option[data-vdl="pin"] .vdl-pin { opacity: 1; }
+html body #log-filter-form .multiselect-option[data-vdl="pin"] .vdl-pin { color: #ffc940; }
+html body #log-filter-form .vdl-pin:hover { color: #ffc940; background: rgba(0,0,0,.3); }
 @media (max-width: 700px) { html body #log-filter-form .multiselect-options { grid-template-columns: 1fr 1fr; } html body #log-filter-form .vdl-pin { opacity: 1; } }
 .vdl-fx { margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.08); display: grid; gap: 12px; }
 .vdl-fx[hidden] { display: none; }
@@ -6816,7 +6820,8 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
         const pins = Store.get('catPins', []);
         ul.querySelectorAll('.multiselect-option').forEach(li => {
             const t = (li.querySelector('span') || li).textContent.trim();
-            if (/любая/i.test(t)) return li.classList.add('vdl-any');
+            // пометки — атрибутом: классы пункта сайт (Vue) переписывает при каждом наведении
+            if (/любая/i.test(t)) return li.dataset.vdl !== 'any' && (li.dataset.vdl = 'any');
             let st = li.querySelector('.vdl-pin');
             if (!st) {
                 st = document.createElement('i');
@@ -6825,8 +6830,10 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
                 li.appendChild(st);
             }
             const on = pins.includes(t);
-            li.classList.toggle('vdl-pinned', on);
-            st.title = on ? 'Открепить' : 'Закрепить сверху';
+            const v = on ? 'pin' : '';
+            if ((li.dataset.vdl || '') !== v) li.dataset.vdl = v;
+            const ti = on ? 'Открепить' : 'Закрепить сверху';
+            if (st.title !== ti) st.title = ti;
         });
         if (this._pinHook) return;
         this._pinHook = true;
