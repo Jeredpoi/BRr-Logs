@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.119
+// @version      1.2.120
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.119
+// @version      1.2.120
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.119';
+const VERSION = '1.2.120';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -2803,7 +2803,7 @@ const Panel = {
         const list = f.list;
         // заблокированы ли: записи блокировок с ником за полгода (до 25 аккаунтов)
         const blk = AdminView.resolve().filter(x => ['block', 'super'].includes(x.k) && x.id);
-        const since = new Date(Math.min(Date.parse(range.time__gte), Date.now() - 180 * 864e5)).toISOString();
+        const since = new Date(Math.min(Date.parse(base.time__gte), Date.now() - 180 * 864e5)).toISOString();
         for (const [i, g] of list.slice(0, 25).entries()) {
             if (!alive()) return null;
             say(`Связи: блокировки ${i + 1} из ${Math.min(25, list.length)}…`);
