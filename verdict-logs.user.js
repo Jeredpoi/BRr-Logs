@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.124
+// @version      1.2.125
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.124
+// @version      1.2.125
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.124';
+const VERSION = '1.2.125';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -122,6 +122,7 @@ const ICONS = {
     bot: '<rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M9.5 16.5h5"/><circle cx="12" cy="3.5" r="1"/>',
     // «Проверить заблокированных» в «Поиске ботов» звал refresh, а иконки не было — пустое место в кнопке
     refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/>',
+    login: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M4 12h11M11 8l4 4-4 4"/>',
     spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/>'
 };
 const icon = (n, s = 16) =>
@@ -1113,7 +1114,7 @@ select.inp:focus { border-color: var(--acc); }
 .vdl-an .vdl-op:hover { background: rgba(255,255,255,.025); }
 .vdl-an .vdl-op:last-of-type { border-bottom: 0; }
 .vdl-an .vdl-op .amt { text-align: left; font-weight: 750; font-size: 14px; white-space: nowrap; }
-.vdl-an .vdl-op .d { min-width: 0; font-size: 13px; color: var(--tx-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vdl-an .vdl-op .d { min-width: 0; font-size: 13px; color: var(--tx-2); overflow-wrap: anywhere; }
 .vdl-an .vdl-op .d small { display: block; font-size: 11.5px; color: var(--tx-3); }
 .vdl-an .vdl-op .tg { display: flex; gap: 4px; justify-content: flex-end; }
 .vdl-an .vdl-op.xf { box-shadow: inset 2px 0 0 #f5a524; }
@@ -1169,6 +1170,28 @@ select.inp:focus { border-color: var(--acc); }
 .vdl-an .vdl-hmap i::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--acc); opacity: var(--a); }
 .vdl-an .vdl-hmap .hl { font-size: 10px; color: var(--tx-3); }
 .vdl-an [data-l="hrs"] > .sub { display: none; }
+
+/* iOS: не увеличивать текст после скриншота / поворота */
+.v-root, .v-root * { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* сводка — ровная сетка ячеек */
+.vdl-an .vdl-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 6px; }
+.vdl-an .vdl-sum .k { padding: 8px 12px; border-radius: 10px; background: rgba(255,255,255,.028); }
+/* вкладки в одну строку */
+.vdl-an .vdl-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.vdl-an .vdl-tabs::-webkit-scrollbar { display: none; }
+.vdl-an .vdl-tabs button { flex: 1 0 auto; padding: 0 12px; }
+@media (max-width: 700px) {
+  .vdl-an .vdl-sum { grid-template-columns: repeat(2, 1fr); }
+  .vdl-an .vdl-sum .k { padding: 7px 10px; }
+  .vdl-an .vdl-sum .k small { font-size: 9.5px; }
+  .vdl-an .vdl-sum .k b { font-size: 17px; }
+  /* полосы: название и число сверху, полоса во всю ширину под ними */
+  .vdl-an .vdl-bar, .vdl-an .vdl-m2 .vdl-bar { grid-template-columns: 1fr auto; row-gap: 4px; padding: 6px 2px; }
+  .vdl-an .vdl-bar .nm { grid-column: 1; grid-row: 1; }
+  .vdl-an .vdl-bar .n { grid-column: 2; grid-row: 1; }
+  .vdl-an .vdl-bar .tr { grid-column: 1 / -1; grid-row: 2; }
+  .vdl-an .vdl-tabs button { font-size: 12px; }
+}
 
 `;
 
@@ -2050,11 +2073,13 @@ function hoursHtml(times, local) {
     const hmax = Math.max(1, ...heat.flat());
     const days = heat.map(r => r.reduce((a, b) => a + b, 0));
     const WD = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
-    const dTop = days.some(Boolean) ? days.indexOf(Math.max(...days)) : -1;
+    const tt = times.filter(Boolean);
+    const week = tt.length && Math.max(...tt) - Math.min(...tt) >= 6 * 864e5;
+    const dTop = week && days.some(Boolean) ? days.indexOf(Math.max(...days)) : -1;
     const night = hrs.slice(0, 6).reduce((a, b) => a + b, 0);
     const new2 = total
         ? `<div class="vdl-hstat">${peak >= 0 ? `<span><small>Пик</small><b>${String(peak).padStart(2, '0')}:00–${String(peak).padStart(2, '0')}:59</b></span>` : ''}${dTop >= 0 ? `<span><small>Чаще по дням</small><b>${WD[dTop]}</b></span>` : ''}<span><small>Ночью (00–06)</small><b>${Math.round((night / total) * 100)}%</b></span><span><small>Всего</small><b>${total}</b></span></div>
-           <div class="vdl-hmap">${heat.map((r, d) => `<span class="wd">${WD[d]}</span>${r.map((n, h) => `<i style="--a:${n ? (0.18 + 0.82 * (n / hmax)).toFixed(2) : 0}" title="${WD[d]}, ${h}:00–${h}:59${tz} — ${n}"></i>`).join('')}`).join('')}<span></span>${[0, 3, 6, 9, 12, 15, 18, 21].map(h => `<span class="hl" style="grid-column:${h + 2} / span 3">${String(h).padStart(2, '0')}</span>`).join('')}</div>`
+           ${week ? '' : '<!--'}<div class="vdl-hmap">${heat.map((r, d) => `<span class="wd">${WD[d]}</span>${r.map((n, h) => `<i style="--a:${n ? (0.18 + 0.82 * (n / hmax)).toFixed(2) : 0}" title="${WD[d]}, ${h}:00–${h}:59${tz} — ${n}"></i>`).join('')}`).join('')}<span></span>${[0, 3, 6, 9, 12, 15, 18, 21].map(h => `<span class="hl" style="grid-column:${h + 2} / span 3">${String(h).padStart(2, '0')}</span>`).join('')}</div>${week ? '' : '-->'}`
         : '';
     return {
         peak,
@@ -2385,7 +2410,7 @@ const Panel = {
                 <div class="k"><small>ID игрока</small><b style="font-size:15px" class="vdl-copyid" data-v="${U.esc(ids.join(', '))}">${U.esc(ids.join(', ') || '—')}</b></div>
               </div>
               ${note ? `<div class="muted" style="font-size:12px;margin-bottom:10px">${U.esc(note)}${inMore ? `<button class="btn" data-a="inmore" style="height:24px;margin-left:6px">${icon('download', 12)}Загрузить ещё</button><button class="btn" data-a="inmore" data-all="1" style="height:24px;margin-left:6px">${icon('download', 12)}Загрузить всё</button>` : ''}</div>` : ''}
-              <div class="seg vdl-tabs" data-g="tab"><button data-v="in">${icon('shield', 13)}Заходы</button><button data-v="money">${icon('download', 13)}Доходы</button><button data-v="act">${icon('spark', 13)}Активность</button><button data-v="tr">${icon('eye', 13)}Трейды</button><button data-v="ac">${icon('shield', 13)}Античит</button>${ADM_HIDE ? '' : `<button data-v="links">${icon('search', 13)}Связи</button><button data-v="pun">${icon('lock', 13)}Наказания</button>`}</div>
+              <div class="seg vdl-tabs" data-g="tab"><button data-v="in">${icon('login', 13)}Заходы</button><button data-v="money">${icon('download', 13)}Доходы</button><button data-v="act">${icon('spark', 13)}Активность</button><button data-v="tr">${icon('eye', 13)}Трейды</button><button data-v="ac">${icon('shield', 13)}Античит</button>${ADM_HIDE ? '' : `<button data-v="links">${icon('search', 13)}Связи</button><button data-v="pun">${icon('lock', 13)}Наказания</button>`}</div>
               <div data-tab="in">
                 <div class="sec" data-sus hidden><h4>Возможно чужой вход</h4><div class="card" data-l="sus"></div></div>
                 <div class="sec"><h4>С чего заходил (платформа)</h4><div class="card" data-l="plat"></div></div>
@@ -2640,7 +2665,7 @@ const Panel = {
                       g => `<details class="vdl-xf" data-xf="${U.esc(g.nick.toLowerCase())}"${this._xfOpen.has(g.nick.toLowerCase()) ? ' open' : ''}><summary class="vdl-row"><div class="main"><div class="ttl"><span class="vdl-tag" style="--c:#f5a524">трансфер</span><b>${U.esc(g.nick)}</b><span class="vdl-tag">${g.list.length} ${plural(g.list.length, 'перевод', 'перевода', 'переводов')}</span>${g.out ? `<span class="vdl-neg">→ ${fmtNum(g.out)}</span>` : ''}${g.inc ? ` <span class="vdl-pos">← ${fmtNum(g.inc)}</span>` : ''}</div><div class="sub">${fmtSpan(g.first, g.last)}</div></div><span class="btn vdl-xf-b">${icon('eye', 13)}<span class="o">Скрыть</span><span class="c">Показать</span></span></summary>${g.list
                           .slice()
                           .sort((p, q) => q.t - p.t)
-                          .map(x => `<div class="vdl-row vdl-xf-r"><div class="main"><div class="ttl"><span class="${x.a < 0 ? 'vdl-neg' : 'vdl-pos'}">${fmtMoney(x.a)}</span></div><div class="sub">${fmtDate(x.t)} · ${U.esc(moneyText(String(x.r.transaction_desc || '').slice(0, 160)))}</div></div></div>`)
+                          .map(x => `<div class="vdl-row vdl-xf-r"><div class="main"><div class="ttl"><span class="${x.a < 0 ? 'vdl-neg' : 'vdl-pos'}">${fmtMoney(x.a)}</span></div><div class="sub">${fmtDate(x.t)} · ${U.esc(moneyText(String(x.r.transaction_desc || '')))}</div></div></div>`)
                           .join('')}</details>`
                   )
                   .join('')}</div>`
@@ -2683,8 +2708,8 @@ const Panel = {
           ${ops.length ? '' : '<div class="sub" style="padding:0 2px 8px">Денежных операций за период нет (или сайт не отдаёт сумму)</div>'}
           ${cIn.length || cOut.length ? `<div class="vdl-m2">${cIn.length ? `<div><div class="vdl-sh">Откуда приходили</div>${bars(cIn, 'vdl-pos')}</div>` : ''}${cOut.length ? `<div><div class="vdl-sh">На что уходили</div>${bars(cOut, 'vdl-neg')}</div>` : ''}</div>` : ''}
           ${cInAll.length > 6 || cOutAll.length > 6 ? moreB('cats', V.cats ? 'Свернуть категории' : `Все категории (${cInAll.length + cOutAll.length})`) : ''}
-          ${gives.length ? `<details class="vdl-fold" data-fold="gives"${V.givesOpen ? ' open' : ''}><summary>Передал другим игрокам <span class="vdl-sh n" style="margin:0">${givesAll.length}</span><span class="sp"></span><span class="vdl-neg">${fmtMoney(givesAll.reduce((a, x) => a + x.a, 0))}</span></summary><div>${gives.map(x => `<div class="vdl-op${xferOf(x.r) ? ' xf' : ''}"><b class="amt vdl-neg">${fmtMoney(x.a)}</b><div class="d">${U.esc(moneyText(String(x.r.transaction_desc || '').slice(0, 160)))}<small>${fmtDate(x.t)}</small></div><div class="tg"><span class="vdl-tag" style="--c:#f5a524">→ ${U.esc(toWhom(x.r))}</span></div></div>`).join('')}${givesAll.length > gives.length ? moreB('gives', `Показать ещё (осталось ${givesAll.length - gives.length})`) : ''}</div></details>` : ''}
-          ${ops.length ? `<div class="vdl-sh">Все операции <span class="n">${flt.length}</span><span class="sp"></span>${seg('f', [['all', 'Все'], ['in', 'Пришло'], ['out', 'Ушло']])}${seg('sort', [['big', 'Крупные'], ['new', 'Новые'], ['old', 'Старые']])}</div>${big.slice(0, V.n).map(x => `<div class="vdl-op${xferOf(x.r) ? ' xf' : ''}"><b class="amt ${cls(x.a)}">${fmtMoney(x.a)}</b><div class="d" title="${U.esc(moneyText(String(x.r.transaction_desc || '')))}">${U.esc(moneyText(String(x.r.transaction_desc || '').slice(0, 160)))}<small>${fmtDate(x.t)}</small></div><div class="tg"><span class="vdl-tag" style="--c:#8b8f9a">${U.esc(catLabel(x.r.category_id, d.rows).name)}</span>${xferOf(x.r) ? '<span class="vdl-tag" style="--c:#f5a524">трансфер</span>' : ''}</div></div>`).join('')}${big.length > V.n ? moreB('ops', `Показать ещё 50 (осталось ${big.length - V.n})`) + moreB('opsall', 'Показать все') : ''}` : ''}
+          ${gives.length ? `<details class="vdl-fold" data-fold="gives"${V.givesOpen ? ' open' : ''}><summary>Передал другим игрокам <span class="vdl-sh n" style="margin:0">${givesAll.length}</span><span class="sp"></span><span class="vdl-neg">${fmtMoney(givesAll.reduce((a, x) => a + x.a, 0))}</span></summary><div>${gives.map(x => `<div class="vdl-op${xferOf(x.r) ? ' xf' : ''}"><b class="amt vdl-neg">${fmtMoney(x.a)}</b><div class="d">${U.esc(moneyText(String(x.r.transaction_desc || '')))}<small>${fmtDate(x.t)}</small></div><div class="tg"><span class="vdl-tag" style="--c:#f5a524">→ ${U.esc(toWhom(x.r))}</span></div></div>`).join('')}${givesAll.length > gives.length ? moreB('gives', `Показать ещё (осталось ${givesAll.length - gives.length})`) : ''}</div></details>` : ''}
+          ${ops.length ? `<div class="vdl-sh">Все операции <span class="n">${flt.length}</span><span class="sp"></span>${seg('f', [['all', 'Все'], ['in', 'Пришло'], ['out', 'Ушло']])}${seg('sort', [['big', 'Крупные'], ['new', 'Новые'], ['old', 'Старые']])}</div>${big.slice(0, V.n).map(x => `<div class="vdl-op${xferOf(x.r) ? ' xf' : ''}"><b class="amt ${cls(x.a)}">${fmtMoney(x.a)}</b><div class="d" title="${U.esc(moneyText(String(x.r.transaction_desc || '')))}">${U.esc(moneyText(String(x.r.transaction_desc || '')))}<small>${fmtDate(x.t)}</small></div><div class="tg"><span class="vdl-tag" style="--c:#8b8f9a">${U.esc(catLabel(x.r.category_id, d.rows).name)}</span>${xferOf(x.r) ? '<span class="vdl-tag" style="--c:#f5a524">трансфер</span>' : ''}</div></div>`).join('')}${big.length > V.n ? moreB('ops', `Показать ещё 50 (осталось ${big.length - V.n})`) + moreB('opsall', 'Показать все') : ''}` : ''}
           ${this.capNote(d)}`;
         const redraw = () => {
             // перерисовка не сбрасывает прокрутку окна
@@ -2769,7 +2794,7 @@ const Panel = {
                       g => `<details class="vdl-xf" data-xf="${U.esc(g.nick.toLowerCase())}"${this._xfOpen.has(g.nick.toLowerCase()) ? ' open' : ''}><summary class="vdl-row"><div class="main"><div class="ttl"><span class="vdl-tag" style="--c:#f5a524">трансфер</span><b>${U.esc(g.nick)}</b><span class="vdl-tag">${g.list.length} ${plural(g.list.length, 'перевод', 'перевода', 'переводов')}</span>${g.out ? `<span class="vdl-neg">→ ${fmtNum(g.out)}</span>` : ''}${g.inc ? ` <span class="vdl-pos">← ${fmtNum(g.inc)}</span>` : ''}</div><div class="sub">${fmtSpan(g.first, g.last)}</div></div><span class="btn vdl-xf-b">${icon('eye', 13)}<span class="o">Скрыть</span><span class="c">Показать</span></span></summary>${g.list
                           .slice()
                           .sort((p, q) => q.t - p.t)
-                          .map(x => `<div class="vdl-row vdl-xf-r"><div class="main"><div class="ttl"><span class="${x.a < 0 ? 'vdl-neg' : 'vdl-pos'}">${fmtMoney(x.a)}</span></div><div class="sub">${fmtDate(x.t)} · ${U.esc(moneyText(String(x.r.transaction_desc || '').slice(0, 160)))}</div></div></div>`)
+                          .map(x => `<div class="vdl-row vdl-xf-r"><div class="main"><div class="ttl"><span class="${x.a < 0 ? 'vdl-neg' : 'vdl-pos'}">${fmtMoney(x.a)}</span></div><div class="sub">${fmtDate(x.t)} · ${U.esc(moneyText(String(x.r.transaction_desc || '')))}</div></div></div>`)
                           .join('')}</details>`
                   )
                   .join('')}</div>`
@@ -2813,8 +2838,8 @@ const Panel = {
           ${cIn.length ? `<div class="sub" style="padding:8px 2px 2px">Откуда приходили деньги</div>${bars(cIn, 'vdl-pos')}` : ''}
           ${cOut.length ? `<div class="sub" style="padding:8px 2px 2px">На что уходили</div>${bars(cOut, 'vdl-neg')}` : ''}
           ${cInAll.length > 6 || cOutAll.length > 6 ? moreB('cats', V.cats ? 'Свернуть категории' : `Все категории (${cInAll.length + cOutAll.length})`) : ''}
-          ${gives.length ? `<div class="sub" style="padding:10px 2px 2px">Передал другим игрокам</div>${gives.map(x => `<div class="vdl-row m-give"><div class="main"><div class="ttl"><span class="vdl-neg">${fmtMoney(x.a)}</span><span class="vdl-tag" style="--c:#f5a524">→ ${U.esc(toWhom(x.r))}</span>${xferOf(x.r) ? '<span class="vdl-tag" style="--c:#f5a524">трансфер</span>' : ''}</div><div class="sub">${fmtDate(x.t)} · ${U.esc(moneyText(String(x.r.transaction_desc || '').slice(0, 160)))}</div></div></div>`).join('')}${givesAll.length > gives.length ? moreB('gives', `Показать ещё (осталось ${givesAll.length - gives.length})`) : ''}` : ''}
-          ${ops.length ? `<div class="sub" style="padding:10px 2px 6px">Все операции · ${flt.length}</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px">${seg('f', [['all', 'Все'], ['in', 'Пришло'], ['out', 'Ушло']])}${seg('sort', [['big', 'Крупные'], ['new', 'Новые'], ['old', 'Старые']])}</div>${big.slice(0, V.n).map(x => `<div class="vdl-row"><div class="main"><div class="ttl"><span class="${cls(x.a)}">${fmtMoney(x.a)}</span><span class="vdl-tag">${U.esc(catLabel(x.r.category_id, d.rows).name)}</span>${xferOf(x.r) ? '<span class="vdl-tag" style="--c:#f5a524">трансфер</span>' : ''}</div><div class="sub">${fmtDate(x.t)} · ${U.esc(moneyText(String(x.r.transaction_desc || '').slice(0, 160)))}</div></div></div>`).join('')}${big.length > V.n ? moreB('ops', `Показать ещё 50 (осталось ${big.length - V.n})`) + moreB('opsall', 'Показать все') : ''}` : ''}
+          ${gives.length ? `<div class="sub" style="padding:10px 2px 2px">Передал другим игрокам</div>${gives.map(x => `<div class="vdl-row m-give"><div class="main"><div class="ttl"><span class="vdl-neg">${fmtMoney(x.a)}</span><span class="vdl-tag" style="--c:#f5a524">→ ${U.esc(toWhom(x.r))}</span>${xferOf(x.r) ? '<span class="vdl-tag" style="--c:#f5a524">трансфер</span>' : ''}</div><div class="sub">${fmtDate(x.t)} · ${U.esc(moneyText(String(x.r.transaction_desc || '')))}</div></div></div>`).join('')}${givesAll.length > gives.length ? moreB('gives', `Показать ещё (осталось ${givesAll.length - gives.length})`) : ''}` : ''}
+          ${ops.length ? `<div class="sub" style="padding:10px 2px 6px">Все операции · ${flt.length}</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px">${seg('f', [['all', 'Все'], ['in', 'Пришло'], ['out', 'Ушло']])}${seg('sort', [['big', 'Крупные'], ['new', 'Новые'], ['old', 'Старые']])}</div>${big.slice(0, V.n).map(x => `<div class="vdl-row"><div class="main"><div class="ttl"><span class="${cls(x.a)}">${fmtMoney(x.a)}</span><span class="vdl-tag">${U.esc(catLabel(x.r.category_id, d.rows).name)}</span>${xferOf(x.r) ? '<span class="vdl-tag" style="--c:#f5a524">трансфер</span>' : ''}</div><div class="sub">${fmtDate(x.t)} · ${U.esc(moneyText(String(x.r.transaction_desc || '')))}</div></div></div>`).join('')}${big.length > V.n ? moreB('ops', `Показать ещё 50 (осталось ${big.length - V.n})`) + moreB('opsall', 'Показать все') : ''}` : ''}
           ${this.capNote(d)}`;
         const redraw = () => {
             // перерисовка не сбрасывает прокрутку окна
