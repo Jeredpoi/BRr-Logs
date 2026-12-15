@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.116
+// @version      1.2.117
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды) и подсчёт админ-действий за период, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.116
+// @version      1.2.117
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды) и подсчёт админ-действий за период, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.116';
+const VERSION = '1.2.117';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -5099,10 +5099,8 @@ html.vdl-rail-on::-webkit-scrollbar { width: 0 !important; height: 0 !important;
 .vdl-split:hover::after, .vdl-split.drag::after { background: ${acc}; height: 56px; margin-top: -28px; }
 html.vdl-bigcat body:has(#log-filter-form .multiselect.is-open) .vdl-split { visibility: hidden; }
 .vdl-split.drag { cursor: col-resize; }
-/* фильтры: своя прокрутка, если не влезают по высоте */
-html body #log-filter { max-height: calc(100vh - 56px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.2) transparent; }
 /* открыт список категорий — панель не обрезает его (он шире панели) */
-html.vdl-bigcat body :is(#log-filter, #log-filter-section):has(.multiselect.is-open) { overflow: visible !important; }
+html.vdl-bigcat body :is(#log-filter, #log-filter-section, #log-filter-form):has(.multiselect.is-open) { overflow: visible !important; }
 /* «Категория»: большой список в три колонки поверх таблицы, закреплённые — сверху */
 html.vdl-bigcat body #log-filter-form .multiselect { --ms-max-height: min(62vh, 660px); }
 html.vdl-bigcat body #log-filter-form .multiselect-dropdown { left: auto !important; right: 0 !important; width: min(660px, calc(100vw - 40px)) !important; max-height: min(62vh, 660px) !important; overflow-y: auto !important; border: 1px solid rgba(255,255,255,.16) !important; border-radius: 12px !important; padding: 8px !important; z-index: 2147483000 !important; scrollbar-width: thin; }
@@ -5118,7 +5116,7 @@ html.vdl-bigcat body #log-filter-form .vdl-pin { position: absolute; right: 4px;
 html.vdl-bigcat body #log-filter-form .multiselect-option:hover .vdl-pin, html.vdl-bigcat body #log-filter-form .multiselect-option[data-vdl="pin"] .vdl-pin { opacity: 1; }
 html.vdl-bigcat body #log-filter-form .multiselect-option[data-vdl="pin"] .vdl-pin { color: #ffc940; }
 html.vdl-bigcat body #log-filter-form .vdl-pin:hover { color: #ffc940; background: rgba(0,0,0,.3); }
-@media (max-width: 700px) { html.vdl-bigcat body #log-filter-form .multiselect-options { grid-template-columns: 1fr 1fr; } html.vdl-bigcat body #log-filter-form .vdl-pin { opacity: 1; } }
+@media (max-width: 700px) { html.vdl-bigcat body #log-filter-form .multiselect-dropdown { left: 0 !important; right: auto !important; width: 100% !important; } html.vdl-bigcat body #log-filter-form .multiselect-options { grid-template-columns: 1fr 1fr; } html.vdl-bigcat body #log-filter-form .vdl-pin { opacity: 1; } }
 .vdl-fx { margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.08); display: grid; gap: 12px; }
 .vdl-fx[hidden] { display: none; }
 .vdl-fx-sec[hidden] { display: none; }
