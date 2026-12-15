@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.118
+// @version      1.2.119
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.118
+// @version      1.2.119
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.118';
+const VERSION = '1.2.119';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -6448,6 +6448,8 @@ html.vdl-rail-on::-webkit-scrollbar { width: 0 !important; height: 0 !important;
 .vdl-split::after { content: ""; position: absolute; left: 4px; top: 50%; width: 3px; height: 36px; margin-top: -18px; border-radius: 3px; background: rgba(255,255,255,.22); transition: background .12s, height .12s; }
 .vdl-split:hover::after, .vdl-split.drag::after { background: ${acc}; height: 56px; margin-top: -28px; }
 html.vdl-bigcat body:has(#log-filter-form .multiselect.is-open) .vdl-split { visibility: hidden; }
+/* открыт список категорий — уведомления VERDICT не закрывают его */
+html.vdl-bigcat body:has(#log-filter-form .multiselect.is-open) #vdl-layer { visibility: hidden; }
 .vdl-split.drag { cursor: col-resize; }
 /* открыт список категорий — панель не обрезает его (он шире панели) */
 html.vdl-bigcat body :is(#log-filter, #log-filter-section, #log-filter-form):has(.multiselect.is-open) { overflow: visible !important; }
@@ -6460,13 +6462,16 @@ html.vdl-bigcat body #log-filter-form .multiselect-option.is-pointed { backgroun
 html.vdl-bigcat body #log-filter-form .multiselect-option.is-selected { background: ${acc} !important; border-color: ${acc} !important; color: ${accTx} !important; }
 html.vdl-bigcat body #log-filter-form .multiselect-option[data-vdl="any"] { order: -2; grid-column: 1 / -1; }
 html.vdl-bigcat body #log-filter-form .multiselect-option[data-vdl="pin"] { order: -1; border-color: color-mix(in srgb, ${acc} 55%, transparent) !important; background: color-mix(in srgb, ${acc} 13%, transparent) !important; }
+html.vdl-bigcat body #log-filter-form .multiselect-option[data-vdl="unpin"] { order: -1; }
+html.vdl-bigcat body #log-filter-form .multiselect-option[data-vdl="pin2"] { border-color: color-mix(in srgb, ${acc} 55%, transparent) !important; background: color-mix(in srgb, ${acc} 13%, transparent) !important; }
+html.vdl-bigcat body #log-filter-form .multiselect-option[data-vdl="pin2"] .vdl-pin { opacity: 1; color: #ffc940; }
 html.vdl-bigcat body #log-filter-form .multiselect-option[data-vdl="pin"].is-pointed { background: color-mix(in srgb, ${acc} 24%, transparent) !important; }
 html.vdl-bigcat body #log-filter-form .multiselect-option[data-vdl="pin"].is-selected { background: ${acc} !important; }
 html.vdl-bigcat body #log-filter-form .vdl-pin { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; font-style: normal; font-size: 13px; line-height: 1; color: rgba(232,234,238,.3); opacity: 0; cursor: pointer; }
 html.vdl-bigcat body #log-filter-form .multiselect-option:hover .vdl-pin, html.vdl-bigcat body #log-filter-form .multiselect-option[data-vdl="pin"] .vdl-pin { opacity: 1; }
 html.vdl-bigcat body #log-filter-form .multiselect-option[data-vdl="pin"] .vdl-pin { color: #ffc940; }
 html.vdl-bigcat body #log-filter-form .vdl-pin:hover { color: #ffc940; background: rgba(0,0,0,.3); }
-@media (max-width: 700px) { html.vdl-bigcat body #log-filter-form .multiselect-dropdown { left: 0 !important; right: auto !important; width: 100% !important; } html.vdl-bigcat body #log-filter-form .multiselect-options { grid-template-columns: 1fr 1fr; } html.vdl-bigcat body #log-filter-form .vdl-pin { opacity: 1; } }
+@media (max-width: 700px) { html.vdl-bigcat body #log-filter-form .multiselect-dropdown { left: 0 !important; right: auto !important; width: 100% !important; } html.vdl-bigcat body #log-filter-form .multiselect-options { grid-template-columns: repeat(2, minmax(0, 1fr)); } html.vdl-bigcat body #log-filter-form .vdl-pin { opacity: 1; } }
 .vdl-fx { margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.08); display: grid; gap: 12px; }
 .vdl-fx[hidden] { display: none; }
 .vdl-fx-sec[hidden] { display: none; }
@@ -6837,7 +6842,9 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
                 li.appendChild(st);
             }
             const on = pins.includes(t);
-            const v = on ? 'pin' : '';
+            // нажали звёздочку при открытом списке — пункт остаётся на месте до закрытия (не прыгает из-под мыши)
+            const held = this._hold && this._hold.has(t);
+            const v = held ? (on ? 'pin2' : 'unpin') : on ? 'pin' : '';
             if ((li.dataset.vdl || '') !== v) li.dataset.vdl = v;
             const ti = on ? 'Открепить' : 'Закрепить сверху';
             if (st.title !== ti) st.title = ti;
@@ -6855,21 +6862,30 @@ html body :is(.vs__open-indicator, .vs__clear) { fill: #e8eaee !important; }
             const t = (li.querySelector('span') || li).textContent.replace('★', '').trim();
             const cur = Store.get('catPins', []);
             Store.set('catPins', cur.includes(t) ? cur.filter(x => x !== t) : [...cur, t]);
+            (this._hold = this._hold || new Set()).has(t) ? this._hold.delete(t) : this._hold.add(t);
             this.catPins();
         };
         ['pointerdown', 'mousedown', 'mouseup', 'click'].forEach(ev => document.addEventListener(ev, stop, true));
         const big = () => document.documentElement.classList.contains('vdl-bigcat');
         const items = () => [...document.querySelectorAll('#log-filter-form .multiselect-option')].filter(li => li.offsetParent);
         // открыли список: закреплённые сверху видны, если выбранная категория и так помещается в первый экран
-        const opened = () =>
+        const opened = () => {
+            // новое открытие — закреплённые встают наверх
+            if (this._hold && this._hold.size) {
+                this._hold.clear();
+                this.catPins();
+            }
             setTimeout(() => {
                 const dd = document.querySelector('#log-filter-form .multiselect.is-open .multiselect-dropdown');
                 if (!dd || !big()) return;
+                // низ списка — в пределах экрана
+                dd.style.setProperty('max-height', Math.max(200, Math.min(innerHeight * 0.62, 660, innerHeight - dd.getBoundingClientRect().top - 10)) + 'px', 'important');
                 const sel = dd.querySelector('.multiselect-option.is-selected');
                 const r = sel && sel.getBoundingClientRect(),
                     d = dd.getBoundingClientRect();
                 if (!sel || sel.dataset.vdl === 'pin' || r.bottom - d.top + dd.scrollTop <= dd.clientHeight) dd.scrollTop = 0;
             }, 40);
+        };
         document.addEventListener('mousedown', e => e.target.closest && e.target.closest('#log-filter-form .multiselect') && !e.target.closest('.multiselect-dropdown') && opened(), true);
         document.addEventListener('focusin', e => e.target.closest && e.target.closest('#log-filter-form .multiselect') && opened(), true);
         // стрелки — по тому, как пункты стоят на экране (три колонки, закреплённые сверху), а не по порядку сайта
