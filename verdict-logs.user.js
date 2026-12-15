@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.123
+// @version      1.2.124
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.123
+// @version      1.2.124
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.123';
+const VERSION = '1.2.124';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -719,6 +719,48 @@ function toast(text, kind = 'ok') {
     }, kind === 'err' ? 5000 : 2600);
 }
 
+// новый вид окон «Аналитика» и «Админ-действия» — по желанию (предлагается один раз, выключается в настройках)
+const NewLook = {
+    on: () => !!Store.get('newLook', false),
+    set(v) {
+        Store.set('newLook', !!v);
+        Layer.root().querySelectorAll('.vdl-out[data-nl]').forEach(o => o.classList.toggle('vdl-an', !!v));
+    },
+    offer() {
+        if (Store.get('newLookAsked', false) || NewLook.on()) return;
+        Store.set('newLookAsked', true);
+        const scrim = Layer.add(
+            U.h(`<div class="scrim"><div class="modal sm">
+            <div class="m-head"><span class="vic" style="--c:var(--acc);width:34px;height:34px;border-radius:10px">${icon('spark', 16)}</span>
+              <div><div class="m-title">Новый дизайн</div><div class="m-sub">VERDICT Логи</div></div>
+              <span style="flex:1"></span><button class="icon-btn" data-a="later">${icon('x')}</button></div>
+            <div class="pane" data-l="ask">
+              <div style="font-size:13px;line-height:1.55;color:var(--tx-2)">Мы переработали окна «Аналитика» и «Админ-действия»: всё спокойнее и по полочкам, доходы в две колонки, компактные трейды, график «Когда играет» с картой по дням недели.</div>
+              <div class="btns" style="margin-top:14px"><span style="flex:1"></span><button class="btn" data-a="later">Может быть позже</button><button class="btn pri" data-a="go">${icon('check', 14)}Переключиться</button></div>
+            </div>
+            <div class="pane" data-l="where" hidden>
+              <div style="font-size:13px;line-height:1.55;color:var(--tx-2)">Хорошо. Включить новый дизайн можно в любой момент: <b style="color:var(--tx)">Настройки → Вид → «Новый вид аналитики и админ-действий»</b>.</div>
+              <div class="btns" style="margin-top:14px"><span style="flex:1"></span><button class="btn pri" data-a="ok">Понятно</button></div>
+            </div></div></div>`)
+        );
+        const close = () => scrim.remove();
+        scrim.querySelectorAll('[data-a="later"]').forEach(
+            b =>
+                (b.onclick = () => {
+                    scrim.querySelector('[data-l="ask"]').hidden = true;
+                    scrim.querySelector('[data-l="where"]').hidden = false;
+                    scrim.querySelector('.m-head [data-a="later"]').onclick = close;
+                })
+        );
+        scrim.querySelector('[data-a="ok"]').onclick = close;
+        scrim.querySelector('[data-a="go"]').onclick = () => {
+            NewLook.set(true);
+            close();
+            toast('Новый дизайн включён — выключить можно в настройках, раздел «Вид»');
+        };
+    }
+};
+
 const LOGS_UI_CSS = `
 .vdl-tv-row { display: grid; grid-template-columns: 160px auto 1fr; gap: 14px; align-items: center; padding: 10px 2px; border-bottom: 1px solid var(--line); }
 .vdl-tv-row:last-child { border-bottom: 0; }
@@ -796,6 +838,7 @@ const LOGS_UI_CSS = `
 .vdl-hours { display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px; align-items: end; height: 70px; padding: 10px 2px 4px; }
 .vdl-hours i { display: block; border-radius: 3px 3px 1px 1px; background: color-mix(in srgb, var(--acc) 70%, transparent); min-height: 3px; }
 .vdl-hours i.z { background: rgba(255,255,255,.07); }
+.vdl-hstat, .vdl-hmap, .vdl-hours i em { display: none; }
 .vdl-hours-l { display: grid; grid-template-columns: repeat(4, 1fr) auto; font-size: 10.5px; color: var(--tx-3); padding: 0 2px 8px; }
 .vdl-bar { display: grid; grid-template-columns: minmax(120px, 220px) 1fr minmax(54px, auto); gap: 10px; align-items: center; padding: 6px 2px; font-size: 12.5px; }
 .vdl-bar .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tx-2); }
@@ -1019,6 +1062,114 @@ select.inp:focus { border-color: var(--acc); }
 @media (max-width: 520px) { .m-head .btn[data-a="mail"] { font-size: 0; gap: 0; width: 34px; padding: 0; justify-content: center; } }
 /* телефон: в полосах названию больше места, чем полоске (не режется «Смотрел список а…») */
 @media (max-width: 700px) { .vdl-bar { grid-template-columns: minmax(0, 3fr) 2fr minmax(36px, auto); } }
+/* ---- аналитика: спокойный единый вид ---- */
+.vdl-an { font-variant-numeric: tabular-nums; }
+.vdl-an .vdl-sum { display: flex; flex-wrap: wrap; gap: 4px 0; padding: 2px 0; border: 0; background: none; }
+.vdl-an .vdl-sum .k { flex: 1 1 110px; border: 0; background: none; border-radius: 10px; padding: 4px 14px 4px 2px; }
+.vdl-an .vdl-sum .k small { letter-spacing: .06em; font-size: 10px; }
+.vdl-an .vdl-sum .k b { display: block; margin-top: 2px; font-size: 19px; font-weight: 750; color: var(--tx); }
+.vdl-an .vdl-sum .k b.vdl-copyid { font-size: 15px !important; color: var(--acc); cursor: copy; }
+.vdl-an .vdl-tabs { position: sticky; top: -16px; z-index: 3; margin: 12px -16px 4px; width: calc(100% + 32px); padding: 6px 16px; border: 0; border-radius: 0; background: rgba(16,17,23,.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); gap: 2px; }
+.vdl-an .vdl-tabs button { position: relative; border-radius: 9px; color: var(--tx-3); background: none !important; transition: color .15s, background-color .15s; }
+.vdl-an .vdl-tabs button:hover { color: var(--tx); background: rgba(255,255,255,.04) !important; }
+.vdl-an .vdl-tabs button.on { color: var(--tx); background: rgba(255,255,255,.06) !important; box-shadow: none; }
+.vdl-an .vdl-tabs button.on::after { content: ''; position: absolute; left: 22%; right: 22%; bottom: -7px; height: 2px; border-radius: 2px; background: var(--acc); }
+.vdl-an [data-tab]:not([hidden]) { animation: vdlAnIn .18s ease-out; }
+@keyframes vdlAnIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.vdl-an .sec h4 { display: flex; align-items: center; gap: 8px; margin: 18px 2px 8px; font-size: 11px; letter-spacing: .08em; color: var(--tx-2); }
+.vdl-an .sec h4::before { content: ''; width: 6px; height: 6px; border-radius: 2px; background: var(--acc); opacity: .85; flex: none; }
+.vdl-an .sec h4::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, var(--line), transparent); }
+.vdl-an .card { border-radius: 14px; background: rgba(255,255,255,.022); padding: 6px 14px; }
+.vdl-an .vdl-row { border-bottom-color: rgba(255,255,255,.05); border-radius: 8px; transition: background-color .12s; }
+.vdl-an .vdl-row:hover { background-color: rgba(255,255,255,.025); }
+.vdl-an .vdl-tag { font-weight: 650; border-color: transparent; }
+.vdl-an .vdl-bar { padding: 5px 2px; }
+.vdl-an .vdl-bar { grid-template-columns: minmax(130px, 230px) 1fr 52px; }
+.vdl-an .vdl-bar .tr { height: 6px; }
+.vdl-an .vdl-bar .nm.unk { justify-self: start; max-width: 100%; border-bottom: 0; text-decoration: underline dashed rgba(255,255,255,.25); text-underline-offset: 3px; }
+.vdl-an .vdl-talk { cursor: pointer; font-size: 12px; padding: 4px 10px; }
+.vdl-an .vdl-talk::after { content: ' · разобрать'; font-weight: 500; opacity: .7; }
+.vdl-an .vdl-talk:hover { filter: brightness(1.2); }
+.vdl-an .vdl-sh { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 14px 2px 6px; font-size: 11.5px; font-weight: 650; color: var(--tx-2); }
+.vdl-an .vdl-sh .n { font-weight: 600; color: var(--tx-3); }
+.vdl-an .vdl-sh .sp { flex: 1; }
+.vdl-an .vdl-skel { display: grid; gap: 8px; padding: 10px 0; }
+.vdl-an .vdl-skel i { height: 12px; border-radius: 6px; background: linear-gradient(90deg, rgba(255,255,255,.04), rgba(255,255,255,.09), rgba(255,255,255,.04)); background-size: 200% 100%; animation: vdlSk 1.2s linear infinite; }
+.vdl-an .vdl-skel i:nth-child(2) { width: 82%; } .vdl-an .vdl-skel i:nth-child(3) { width: 64%; }
+@keyframes vdlSk { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+/* доходы */
+.vdl-an .vdl-money { gap: 0; padding: 4px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.02); }
+.vdl-an .vdl-money .k { border: 0; background: none; position: relative; }
+.vdl-an .vdl-m2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 22px; }
+.vdl-an .vdl-m2 .vdl-bar { grid-template-columns: minmax(90px, 1fr) minmax(50px, 1.2fr) auto; }
+.vdl-an .vdl-fold { margin: 6px 0; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,.015); }
+.vdl-an .vdl-fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 9px 12px; font-size: 12px; font-weight: 650; color: var(--tx-2); }
+.vdl-an .vdl-fold > summary::-webkit-details-marker { display: none; }
+.vdl-an .vdl-fold > summary::before { content: '›'; font-size: 15px; line-height: 1; color: var(--tx-3); transition: transform .15s; }
+.vdl-an .vdl-fold[open] > summary::before { transform: rotate(90deg); }
+.vdl-an .vdl-fold > summary .sp { flex: 1; }
+.vdl-an .vdl-fold > div { padding: 0 12px 6px; }
+.vdl-an .vdl-op { display: grid; grid-template-columns: minmax(84px, max-content) 1fr auto; gap: 14px; align-items: center; padding: 7px 4px; border-bottom: 1px solid rgba(255,255,255,.05); border-radius: 6px; }
+.vdl-an .vdl-op:hover { background: rgba(255,255,255,.025); }
+.vdl-an .vdl-op:last-of-type { border-bottom: 0; }
+.vdl-an .vdl-op .amt { text-align: left; font-weight: 750; font-size: 14px; white-space: nowrap; }
+.vdl-an .vdl-op .d { min-width: 0; font-size: 13px; color: var(--tx-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vdl-an .vdl-op .d small { display: block; font-size: 11.5px; color: var(--tx-3); }
+.vdl-an .vdl-op .tg { display: flex; gap: 4px; justify-content: flex-end; }
+.vdl-an .vdl-op.xf { box-shadow: inset 2px 0 0 #f5a524; }
+.vdl-an .seg button { height: 26px; }
+/* трейды */
+.vdl-an .vdl-trd { grid-template-columns: 1fr auto; align-items: start; padding: 10px 6px; }
+.vdl-an .vdl-trd .ttl { gap: 6px; font-weight: 650; }
+.vdl-an .vdl-trd .ttl .trn { font-weight: 750; }
+.vdl-an .vdl-trd .ttl .with { font-weight: 500; color: var(--tx-3); }
+.vdl-an .vdl-trd .ttl .with b { color: var(--acc2, #3aa0ff); font-weight: 650; }
+.vdl-an .vdl-st { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; color: var(--tx-3); }
+.vdl-an .vdl-st::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.vdl-an .vdl-st.ok { color: #3ecf8e; }
+.vdl-an .vdl-dur { font-size: 11px; color: var(--tx-3); font-weight: 500; }
+.vdl-an .vdl-trd [data-l="tb"] { margin-top: 5px; padding-left: 10px; border-left: 1px solid rgba(255,255,255,.07); }
+.vdl-an .vdl-trd .vdl-tline { font-size: 11.5px; color: var(--tx-3); margin-top: 2px; }
+.vdl-an .vdl-trd .vdl-tline b { color: var(--tx-2); }
+.vdl-an .vdl-trd .vdl-tline.give { color: #f5b647; }
+.vdl-an .vdl-trr { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right; }
+.vdl-an .vdl-trr .sum { font-weight: 750; font-size: 13px; white-space: nowrap; }
+.vdl-an .vdl-trr .sum.big { color: #ff6b70; }
+.vdl-an .vdl-trr small { font-size: 11px; color: var(--tx-3); white-space: nowrap; }
+.vdl-an .vdl-trr .ln { display: flex; align-items: center; gap: 8px; }
+.vdl-an .vdl-trr .btn { height: 28px; padding: 0 12px; font-size: 12.5px; }
+.vdl-an .vdl-row.tr-big, .vdl-an .vdl-row.tr-give { margin: 0; background: none; border-radius: 8px; }
+.vdl-an .vdl-row.tr-big { box-shadow: inset 2px 0 0 #e5484d; }
+.vdl-an .vdl-row.tr-give:not(.tr-big) { box-shadow: inset 2px 0 0 color-mix(in srgb, #f5a524 70%, transparent); }
+.vdl-an .vdl-xnote { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; padding: 8px 12px; border-radius: 10px; font-size: 12px; color: #f5c26b; background: color-mix(in srgb, #f5a524 9%, transparent); border: 1px solid color-mix(in srgb, #f5a524 25%, transparent); }
+@media (max-width: 700px) {
+  .vdl-an .vdl-m2 { grid-template-columns: 1fr; }
+  .vdl-an .vdl-op { grid-template-columns: 88px 1fr; }
+  .vdl-an .vdl-op .tg { grid-column: 2; justify-content: flex-start; }
+  .vdl-an .vdl-sum .k { flex-basis: 30%; padding: 6px 10px; }
+  .vdl-an .vdl-tabs { overflow-x: auto; }
+}
+
+/* когда играет */
+.vdl-an .vdl-hours { height: 96px; gap: 4px; padding: 22px 2px 4px; position: relative; }
+.vdl-an .vdl-hours::before { content: ''; position: absolute; left: 0; bottom: 0; height: 3px; width: calc(25% - 2px); border-radius: 2px; background: color-mix(in srgb, #8b7cff 45%, transparent); pointer-events: none; }
+.vdl-an .vdl-hours i { position: relative; border-radius: 4px 4px 2px 2px; background: linear-gradient(180deg, color-mix(in srgb, var(--acc) 85%, #fff 0%), color-mix(in srgb, var(--acc) 35%, transparent)); transition: filter .15s; }
+.vdl-an .vdl-jr-row { padding-left: 10px; padding-right: 8px; }
+.vdl-an .vdl-hours i.z { background: rgba(255,255,255,.06); box-shadow: none; }
+.vdl-an .vdl-hours i.nt:not(.z) { background: linear-gradient(180deg, #8b7cff, color-mix(in srgb, #8b7cff 30%, transparent)); }
+.vdl-an .vdl-hours i:hover { filter: brightness(1.35); }
+.vdl-an .vdl-hours i.pk { box-shadow: 0 0 14px -2px color-mix(in srgb, var(--acc) 70%, transparent); }
+.vdl-an .vdl-hours i em { display: block; position: absolute; left: 50%; bottom: 100%; transform: translate(-50%, -3px); font: 700 10.5px/1 Inter, system-ui, sans-serif; font-style: normal; color: var(--tx); }
+.vdl-an .vdl-hstat { display: flex; flex-wrap: wrap; gap: 6px 26px; padding: 8px 2px 10px; }
+.vdl-an .vdl-hstat small { display: block; font-size: 10.5px; color: var(--tx-3); }
+.vdl-an .vdl-hstat b { font-size: 14px; }
+.vdl-an .vdl-hmap { display: grid; grid-template-columns: 22px repeat(24, 1fr); gap: 3px; padding: 2px 2px 10px; align-items: center; }
+.vdl-an .vdl-hmap .wd { font-size: 10.5px; color: var(--tx-3); }
+.vdl-an .vdl-hmap i { height: 14px; border-radius: 3px; background: rgba(255,255,255,.045); position: relative; }
+.vdl-an .vdl-hmap i::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--acc); opacity: var(--a); }
+.vdl-an .vdl-hmap .hl { font-size: 10px; color: var(--tx-3); }
+.vdl-an [data-l="hrs"] > .sub { display: none; }
+
 `;
 
 // время записи → строка с часовым поясом. Время без пояса — в поясе сервера: какой он, видно по ответу
@@ -1891,10 +2042,24 @@ function hoursHtml(times, local) {
     times.forEach(t => t && hrs[hr(t)]++);
     const max = Math.max(...hrs);
     const peak = max ? hrs.indexOf(max) : -1;
+    // новый вид: день недели × час и короткая сводка
+    const wd = local ? t => (new Date(t).getDay() + 6) % 7 : t => (new Date(t + 3 * 3600e3).getUTCDay() + 6) % 7;
+    const heat = Array.from({ length: 7 }, () => Array(24).fill(0));
+    let total = 0;
+    times.forEach(t => t && (heat[wd(t)][hr(t)]++, total++));
+    const hmax = Math.max(1, ...heat.flat());
+    const days = heat.map(r => r.reduce((a, b) => a + b, 0));
+    const WD = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+    const dTop = days.some(Boolean) ? days.indexOf(Math.max(...days)) : -1;
+    const night = hrs.slice(0, 6).reduce((a, b) => a + b, 0);
+    const new2 = total
+        ? `<div class="vdl-hstat">${peak >= 0 ? `<span><small>Пик</small><b>${String(peak).padStart(2, '0')}:00–${String(peak).padStart(2, '0')}:59</b></span>` : ''}${dTop >= 0 ? `<span><small>Чаще по дням</small><b>${WD[dTop]}</b></span>` : ''}<span><small>Ночью (00–06)</small><b>${Math.round((night / total) * 100)}%</b></span><span><small>Всего</small><b>${total}</b></span></div>
+           <div class="vdl-hmap">${heat.map((r, d) => `<span class="wd">${WD[d]}</span>${r.map((n, h) => `<i style="--a:${n ? (0.18 + 0.82 * (n / hmax)).toFixed(2) : 0}" title="${WD[d]}, ${h}:00–${h}:59${tz} — ${n}"></i>`).join('')}`).join('')}<span></span>${[0, 3, 6, 9, 12, 15, 18, 21].map(h => `<span class="hl" style="grid-column:${h + 2} / span 3">${String(h).padStart(2, '0')}</span>`).join('')}</div>`
+        : '';
     return {
         peak,
-        html: `<div class="vdl-hours">${hrs.map((n, h) => `<i class="${n ? '' : 'z'}" style="height:${max ? Math.max(6, Math.round((n / max) * 100)) : 6}%" title="${h}:00–${h}:59${tz} — ${n}"></i>`).join('')}</div>
-               <div class="vdl-hours-l"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>`
+        html: `<div class="vdl-hours">${hrs.map((n, h) => `<i class="${n ? '' : 'z'}${h === peak ? ' pk' : ''}${h < 6 ? ' nt' : ''}" style="height:${max ? Math.max(6, Math.round((n / max) * 100)) : 6}%" title="${h}:00–${h}:59${tz} — ${n}">${h === peak ? `<em>${n}</em>` : ''}</i>`).join('')}</div>
+               <div class="vdl-hours-l"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>${new2}`
     };
 }
 
@@ -2010,7 +2175,7 @@ const Panel = {
                 <button class="btn pri" data-a="go">${icon('search', 14)}Проверить</button>
               </div>
               <div class="vdl-prog"></div>
-              <div class="vdl-out"></div>
+              <div data-nl class="vdl-out${NewLook.on() ? ' vdl-an' : ''}"></div>
             </div></div></div>`)
         ));
         // закрыл — окно прячется вместе с отчётом, начатая проверка доходит до конца
@@ -2350,7 +2515,7 @@ const Panel = {
             const start = t => {
                 if (!loaders[t] || started[t]) return started[t];
                 const box = o.querySelector(`[data-tab="${t}"] .card`);
-                box.innerHTML = '<div class="vdl-row"><div class="main sub">Загружаю…</div></div>';
+                box.innerHTML = NewLook.on() ? '<div class="vdl-skel"><i></i><i></i><i></i></div>' : '<div class="vdl-row"><div class="main sub">Загружаю…</div></div>';
                 return (started[t] = loaders[t](box).catch(err => {
                     if (gen !== this._gen) return;
                     started[t] = false;
@@ -2419,6 +2584,138 @@ const Panel = {
         return `<div class="sub" style="padding:8px 2px">${d.rows.length} ${plural(d.rows.length, 'запись', 'записи', 'записей')} игрока${d.capped ? (Api.order === 'time' ? ' — посчитаны первые за период, есть ещё' : ' — посчитаны последние, за период есть ещё') + this.moreBtn() : ''}</div>`;
     },
     renderMoney(box, d) {
+        return NewLook.on() ? this.renderMoneyNew(box, d) : this.renderMoneyOld(box, d);
+    },
+    renderMoneyNew(box, d) {
+        if (!d.rows.length) return (box.innerHTML = '<div class="vdl-row"><div class="main sub">Записей за период нет</div></div>');
+        const ops = d.rows.map(r => ({ r, a: amtOf(r), t: new Date(r.time).getTime() || 0 })).filter(x => Number.isFinite(x.a) && x.a !== 0);
+        const inc = ops.filter(x => x.a > 0).reduce((s, x) => s + x.a, 0);
+        const exp = ops.filter(x => x.a < 0).reduce((s, x) => s + x.a, 0);
+        const newestFirst = Api.order === '-time';
+        const bals = d.rows
+            .map((r, i) => ({ b: balOf(r), t: new Date(r.time).getTime() || 0, i }))
+            .filter(x => Number.isFinite(x.b))
+            .sort((a, b) => a.t - b.t || (newestFirst ? b.i - a.i : a.i - b.i));
+        const b0 = bals[0], b1 = bals[bals.length - 1];
+        // баланс «в начале» — до первой операции периода, если её сумма известна
+        if (b0) {
+            const a0 = amtOf(d.rows[b0.i]);
+            b0.start = Number.isFinite(a0) ? b0.b - a0 : b0.b;
+        }
+        // вид списка операций: сортировка, фильтр, сколько показано (сохраняется между перерисовками)
+        const V = (d._mv = d._mv || { sort: 'big', f: 'all', n: 30, cats: false, gives: 15 });
+        const flt = ops.filter(x => V.f === 'all' || (V.f === 'in' ? x.a > 0 : x.a < 0));
+        const big = flt.slice().sort(V.sort === 'big' ? (a, b) => Math.abs(b.a) - Math.abs(a.a) : V.sort === 'new' ? (a, b) => b.t - a.t : (a, b) => a.t - b.t);
+        // отдал деньги другому игроку: расход, где в тексте «передал/перевёл…» и чужой ник
+        const self = new Set(d.rows.map(r => String(r.player_name || '').toLowerCase()).filter(Boolean));
+        const toWhom = r => (String(r.transaction_desc || '').match(NICK_RE) || []).find(n => !self.has(n.toLowerCase()));
+        const givesAll = ops.filter(x => x.a < 0 && GIVE_RE.test(String(x.r.transaction_desc || '')) && toWhom(x.r)).sort((a, b) => b.t - a.t);
+        const gives = givesAll.slice(0, V.gives);
+        // передачи связанным аккаунтам: запись про передачу («передал / получил…») и ник из связей
+        const lk = this.linkNicks();
+        const XF = /передал|передач|перев[её]л|получил|отдал|отправил|подарил/i;
+        const xferOf = r => {
+            const t = String(r.transaction_desc || '');
+            return XF.test(t) ? (t.match(NICK_RE) || []).find(n => lk.has(n.toLowerCase()) && !self.has(n.toLowerCase())) : undefined;
+        };
+        const xfer = ops.filter(x => xferOf(x.r));
+        // трансферы по твинкам: все переводы (часто много мелких) складываются, список — по кнопке
+        const xg = new Map();
+        xfer.forEach(x => {
+            const n = xferOf(x.r),
+                k = n.toLowerCase();
+            const g = xg.get(k) || { nick: n, out: 0, inc: 0, list: [], first: Infinity, last: 0 };
+            if (x.a < 0) g.out -= x.a;
+            else g.inc += x.a;
+            g.list.push(x);
+            g.first = Math.min(g.first, x.t);
+            g.last = Math.max(g.last, x.t);
+            xg.set(k, g);
+        });
+        const xGroups = [...xg.values()].sort((p, q) => q.out + q.inc - (p.out + p.inc));
+        this._xfOpen = this._xfOpen || new Set();
+        const xfHtml = xGroups.length
+            ? `<div class="vdl-xfs"><div class="sub" style="padding:4px 2px 6px">Трансферы на связанные аккаунты · ${fmtNum(xGroups.reduce((a, g) => a + g.out, 0))} ушло${xGroups.some(g => g.inc) ? ` · ${fmtNum(xGroups.reduce((a, g) => a + g.inc, 0))} пришло` : ''}</div>${xGroups
+                  .map(
+                      g => `<details class="vdl-xf" data-xf="${U.esc(g.nick.toLowerCase())}"${this._xfOpen.has(g.nick.toLowerCase()) ? ' open' : ''}><summary class="vdl-row"><div class="main"><div class="ttl"><span class="vdl-tag" style="--c:#f5a524">трансфер</span><b>${U.esc(g.nick)}</b><span class="vdl-tag">${g.list.length} ${plural(g.list.length, 'перевод', 'перевода', 'переводов')}</span>${g.out ? `<span class="vdl-neg">→ ${fmtNum(g.out)}</span>` : ''}${g.inc ? ` <span class="vdl-pos">← ${fmtNum(g.inc)}</span>` : ''}</div><div class="sub">${fmtSpan(g.first, g.last)}</div></div><span class="btn vdl-xf-b">${icon('eye', 13)}<span class="o">Скрыть</span><span class="c">Показать</span></span></summary>${g.list
+                          .slice()
+                          .sort((p, q) => q.t - p.t)
+                          .map(x => `<div class="vdl-row vdl-xf-r"><div class="main"><div class="ttl"><span class="${x.a < 0 ? 'vdl-neg' : 'vdl-pos'}">${fmtMoney(x.a)}</span></div><div class="sub">${fmtDate(x.t)} · ${U.esc(moneyText(String(x.r.transaction_desc || '').slice(0, 160)))}</div></div></div>`)
+                          .join('')}</details>`
+                  )
+                  .join('')}</div>`
+            : '';
+        // доходы и расходы по категориям
+        const byCat = sign => {
+            const m = new Map();
+            ops.filter(x => Math.sign(x.a) === sign).forEach(x => {
+                const k = String(x.r.category_id ?? 'none');
+                const g = m.get(k) || { k, sum: 0, n: 0 };
+                g.sum += x.a;
+                g.n++;
+                m.set(k, g);
+            });
+            return [...m.values()].sort((a, b) => Math.abs(b.sum) - Math.abs(a.sum));
+        };
+        const bars = (list, cls) => {
+            const max = list.length ? Math.abs(list[0].sum) : 1;
+            return list
+                .map(g => {
+                    const L = catLabel(g.k, d.rows);
+                    return `<div class="vdl-bar"><span class="nm ${L.known ? '' : 'guess'}" title="${U.esc(L.name)}"><span class="t">${U.esc(L.name)}</span>${L.known ? '' : `<button class="vdl-ren" data-cid="${U.esc(g.k)}" title="Подписать категорию">✎</button>`}</span><span class="tr"><b class="${cls}" style="width:${Math.max(3, Math.round((Math.abs(g.sum) / max) * 100))}%"></b></span><span class="n ${cls}">${fmtMoney(g.sum)}</span></div>`;
+                })
+                .join('');
+        };
+        const cInAll = byCat(1), cOutAll = byCat(-1);
+        const cIn = V.cats ? cInAll : cInAll.slice(0, 6), cOut = V.cats ? cOutAll : cOutAll.slice(0, 6);
+        const moreB = (a, t) => `<button class="btn" data-mv="${a}" style="height:26px;margin:6px 2px">${t}</button>`;
+        const seg = (k, opts) => `<span class="seg" style="display:inline-flex;margin:0 6px 0 0">${opts.map(([v, t]) => `<button data-mk="${k}" data-v="${v}" class="${V[k] === v ? 'on' : ''}" style="height:26px">${t}</button>`).join('')}</span>`;
+        this.report.money = { inc, exp, b0: b0 && !d.capped ? b0.start : NaN, b1: b1 && b1.b, n: d.rows.length, capped: d.capped };
+        const cls = n => (n > 0 ? 'vdl-pos' : n < 0 ? 'vdl-neg' : '');
+        box.innerHTML = `
+          <div class="vdl-money">
+            <div class="k"><small>Пришло</small><b class="vdl-pos">${ops.length ? fmtMoney(inc) : '—'}</b></div>
+            <div class="k"><small>Ушло</small><b class="vdl-neg">${ops.length ? fmtMoney(exp) : '—'}</b></div>
+            <div class="k"><small>Итог по операциям</small><b class="${cls(inc + exp)}">${ops.length ? fmtMoney(inc + exp) : '—'}</b></div>
+            <div class="k"><small>${d.capped && Api.order === 'time' ? 'Баланс в конце загруженного' : 'Баланс сейчас'}</small><b>${b1 ? fmtNum(b1.b) : '—'}</b>${b0 && b0 !== b1 && !d.capped ? `<small>в начале периода ${fmtNum(b0.start)}</small>` : ''}</div>
+          </div>
+          ${xfHtml}
+          ${ops.length ? '' : '<div class="sub" style="padding:0 2px 8px">Денежных операций за период нет (или сайт не отдаёт сумму)</div>'}
+          ${cIn.length || cOut.length ? `<div class="vdl-m2">${cIn.length ? `<div><div class="vdl-sh">Откуда приходили</div>${bars(cIn, 'vdl-pos')}</div>` : ''}${cOut.length ? `<div><div class="vdl-sh">На что уходили</div>${bars(cOut, 'vdl-neg')}</div>` : ''}</div>` : ''}
+          ${cInAll.length > 6 || cOutAll.length > 6 ? moreB('cats', V.cats ? 'Свернуть категории' : `Все категории (${cInAll.length + cOutAll.length})`) : ''}
+          ${gives.length ? `<details class="vdl-fold" data-fold="gives"${V.givesOpen ? ' open' : ''}><summary>Передал другим игрокам <span class="vdl-sh n" style="margin:0">${givesAll.length}</span><span class="sp"></span><span class="vdl-neg">${fmtMoney(givesAll.reduce((a, x) => a + x.a, 0))}</span></summary><div>${gives.map(x => `<div class="vdl-op${xferOf(x.r) ? ' xf' : ''}"><b class="amt vdl-neg">${fmtMoney(x.a)}</b><div class="d">${U.esc(moneyText(String(x.r.transaction_desc || '').slice(0, 160)))}<small>${fmtDate(x.t)}</small></div><div class="tg"><span class="vdl-tag" style="--c:#f5a524">→ ${U.esc(toWhom(x.r))}</span></div></div>`).join('')}${givesAll.length > gives.length ? moreB('gives', `Показать ещё (осталось ${givesAll.length - gives.length})`) : ''}</div></details>` : ''}
+          ${ops.length ? `<div class="vdl-sh">Все операции <span class="n">${flt.length}</span><span class="sp"></span>${seg('f', [['all', 'Все'], ['in', 'Пришло'], ['out', 'Ушло']])}${seg('sort', [['big', 'Крупные'], ['new', 'Новые'], ['old', 'Старые']])}</div>${big.slice(0, V.n).map(x => `<div class="vdl-op${xferOf(x.r) ? ' xf' : ''}"><b class="amt ${cls(x.a)}">${fmtMoney(x.a)}</b><div class="d" title="${U.esc(moneyText(String(x.r.transaction_desc || '')))}">${U.esc(moneyText(String(x.r.transaction_desc || '').slice(0, 160)))}<small>${fmtDate(x.t)}</small></div><div class="tg"><span class="vdl-tag" style="--c:#8b8f9a">${U.esc(catLabel(x.r.category_id, d.rows).name)}</span>${xferOf(x.r) ? '<span class="vdl-tag" style="--c:#f5a524">трансфер</span>' : ''}</div></div>`).join('')}${big.length > V.n ? moreB('ops', `Показать ещё 50 (осталось ${big.length - V.n})`) + moreB('opsall', 'Показать все') : ''}` : ''}
+          ${this.capNote(d)}`;
+        const redraw = () => {
+            // перерисовка не сбрасывает прокрутку окна
+            const sc = box.closest('.pane'), top = sc && sc.scrollTop;
+            this.renderMoneyNew(box, d);
+            if (sc) sc.scrollTop = top;
+        };
+        box.querySelectorAll('details.vdl-xf').forEach(el => el.addEventListener('toggle', () => (el.open ? this._xfOpen.add(el.dataset.xf) : this._xfOpen.delete(el.dataset.xf))));
+        box.querySelectorAll('details[data-fold="gives"]').forEach(el => el.addEventListener('toggle', () => (V.givesOpen = el.open)));
+        box.querySelectorAll('[data-mv]').forEach(
+            b =>
+                (b.onclick = () => {
+                    const a = b.dataset.mv;
+                    if (a === 'cats') V.cats = !V.cats;
+                    else if (a === 'gives') V.gives += 50;
+                    else if (a === 'ops') V.n += 50;
+                    else if (a === 'opsall') V.n = Infinity;
+                    redraw();
+                })
+        );
+        box.querySelectorAll('[data-mk]').forEach(
+            b =>
+                (b.onclick = () => {
+                    V[b.dataset.mk] = b.dataset.v;
+                    V.n = 30;
+                    redraw();
+                })
+        );
+        this.renameButtons(box, () => this.renderMoneyNew(box, d), d.rows);
+    },
+    renderMoneyOld(box, d) {
         if (!d.rows.length) return (box.innerHTML = '<div class="vdl-row"><div class="main sub">Записей за период нет</div></div>');
         const ops = d.rows.map(r => ({ r, a: amtOf(r), t: new Date(r.time).getTime() || 0 })).filter(x => Number.isFinite(x.a) && x.a !== 0);
         const inc = ops.filter(x => x.a > 0).reduce((s, x) => s + x.a, 0);
@@ -2522,7 +2819,7 @@ const Panel = {
         const redraw = () => {
             // перерисовка не сбрасывает прокрутку окна
             const sc = box.closest('.pane'), top = sc && sc.scrollTop;
-            this.renderMoney(box, d);
+            this.renderMoneyOld(box, d);
             if (sc) sc.scrollTop = top;
         };
         box.querySelectorAll('details.vdl-xf').forEach(el => el.addEventListener('toggle', () => (el.open ? this._xfOpen.add(el.dataset.xf) : this._xfOpen.delete(el.dataset.xf))));
@@ -2545,7 +2842,7 @@ const Panel = {
                     redraw();
                 })
         );
-        this.renameButtons(box, () => this.renderMoney(box, d), d.rows);
+        this.renameButtons(box, () => this.renderMoneyOld(box, d), d.rows);
     },
     // ✎ у категории без названия: подписать прямо в списке
     renameButtons(box, redraw, rows) {
@@ -3174,6 +3471,86 @@ const Panel = {
         draw();
     },
     renderTrades(box, list) {
+        return NewLook.on() ? this.renderTradesNew(box, list) : this.renderTradesOld(box, list);
+    },
+    renderTradesNew(box, list) {
+        this.report.trades = list.length;
+        const me = String(list.nick || '').toLowerCase();
+        const clean = tradeText;
+        // строки трейда: «Ник: что сделал»; свои передачи — подсвечены
+        const body = (g, rows) => {
+            const others = [...new Set(rows.map(r => r.player_name).filter(n => n && n.toLowerCase() !== me))];
+            const gave = rows.some(r => String(r.player_name || '').toLowerCase() === me && GIVE_RE.test(String(r.transaction_desc || '')));
+            g.gave = gave;
+            const lk = this.linkNicks();
+            g.xfer = others.some(n => lk.has(n.toLowerCase()));
+            g.others = others;
+            // по порядку: начат → добавил → закончен
+            const lines = rows
+                .slice()
+                .sort((a, b) => new Date(a.time) - new Date(b.time))
+                .slice(0, 8)
+                .map(r => {
+                    const mine = String(r.player_name || '').toLowerCase() === me;
+                    const give = GIVE_RE.test(String(r.transaction_desc || ''));
+                    return `<div class="vdl-tline${mine && give ? ' give' : ''}"><b>${U.esc(r.player_name || '—')}</b> ${U.esc(clean(r))}</div>`;
+                })
+                .join('');
+            return `${lines}${rows.length > 8 ? `<div class="vdl-tline">… ещё ${rows.length - 8}</div>` : ''}`;
+        };
+        // итог трейда: «Обмен успешно закончен» / «Обмен не завершился успешно»
+        const status = rows => {
+            const t = rows.map(r => String(r.transaction_desc || '')).join('\n');
+            const ok = /успешно\s+закончен/i.test(t), no = /не\s+завершился/i.test(t);
+            return (ok ? '<span class="vdl-st ok">состоялся</span>' : no ? '<span class="vdl-st">отменён</span>' : '') + (ok || no ? tradeDur(rows).replace('class="vdl-tag" style="--c:#8b8f9a"', 'class="vdl-dur"') : '');
+        };
+        // крупный трейд (деньгами от порога «bigTrade», как в «Сравнении») — красная полоса и сумма тегом
+        const BIG = +Store.get('bigTrade', 1000000) || 1000000;
+        const row = g => {
+            const bodyHtml = body(g, g.full || g.rows);
+            const sum = (g.full || g.rows).reduce((a, r) => a + rowMoney(r), 0);
+            const big = sum >= BIG;
+            return `<div class="vdl-row vdl-trd${big ? ' tr-big' : ''}${g.gave ? ' tr-give' : ''}" data-tr="${g.id}"><div class="main"><div class="ttl"><span class="trn">Трейд #${g.id}</span>${g.others && g.others.length ? `<span class="with">с ${g.others.map(n => `<b>${U.esc(n)}</b>`).join(', ')}</span>` : ''}${status(g.full || g.rows)}${g.gave ? '<span class="vdl-tag" style="--c:#f5a524">отдал</span>' : ''}${g.xfer ? '<span class="vdl-tag" style="--c:#f5a524">трансфер</span>' : ''}</div><div data-l="tb">${bodyHtml}</div></div><div class="vdl-trr">${sum ? `<b class="sum${big ? ' big' : ''}" title="${big ? 'Крупный трейд' : 'Деньги в трейде'}">${fmtNum(sum)}</b>` : ''}<span class="ln"><small>${fmtDate(g.last)}</small><button class="btn" data-tid="${g.id}">${icon('eye', 13)}Открыть</button></span></div></div>`;
+        };
+        // сводка по трейдам с связанными аккаунтами (обновляется, когда подгрузилась вторая сторона)
+        const xsum = () => {
+            const xs = list.filter(g => g.xfer);
+            const el = box.querySelector('[data-xsum]');
+            if (el)
+                el.innerHTML = xs.length
+                    ? `<div class="vdl-xnote">Трансферы на связанные аккаунты: ${xs.length}, сумма ${fmtNum(xs.reduce((a, g) => a + Math.abs((g.full || g.rows).reduce((s, r) => s + rowMoney(r), 0)), 0))}</div>`
+                    : '';
+        };
+        box.innerHTML =
+            '<div data-xsum></div>' +
+            (list.length ? list.map(row).join('') : '<div class="vdl-row"><div class="main sub">Трейдов за период нет</div></div>') +
+            (list.capped ? `<div class="sub" style="padding:8px 2px">${list.length} ${plural(list.length, 'трейд', 'трейда', 'трейдов')} — ${Api.order === 'time' ? 'первые' : 'последние'} за период, есть ещё${this.moreBtn()}</div>` : '');
+        const bind = () => box.querySelectorAll('[data-tid]').forEach(b => (b.onclick = () => TradeView.open(b.dataset.tid)));
+        bind();
+        xsum();
+        // полные записи (и вторая сторона) — для первых 15 трейдов, по одному запросу
+        const gen = this._gen;
+        (async () => {
+            for (const g of list.slice(0, 15)) {
+                if (g.full || gen !== this._gen || !box.isConnected) continue;
+                try {
+                    const rows = await this.tradeRows(g.id);
+                    if (gen !== this._gen || !box.isConnected) return;
+                    if (!rows.length) continue;
+                    g.full = rows;
+                    const el = box.querySelector(`[data-tr="${g.id}"]`);
+                    if (el) {
+                        el.outerHTML = row(g);
+                        bind();
+                        xsum();
+                    }
+                } catch {
+                    return;
+                }
+            }
+        })();
+    },
+    renderTradesOld(box, list) {
         this.report.trades = list.length;
         const me = String(list.nick || '').toLowerCase();
         const clean = tradeText;
@@ -3809,7 +4186,7 @@ const AdminView = {
                 </div>
               </div>
               <div class="vdl-prog"></div>
-              <div class="vdl-out"></div>
+              <div data-nl class="vdl-out${NewLook.on() ? ' vdl-an' : ''}"></div>
             </div></div></div>`)
         ));
         const $ = s => scrim.querySelector(s);
@@ -4395,7 +4772,7 @@ const AdminView = {
             listBox.innerHTML = rows.length
                 ? rows
                       .slice(0, J.n)
-                      .map((r, i) => `${pl && i === hits.length && hits.length ? '<div class="vdl-jr-sep">Остальные записи админа</div>' : ''}<div class="vdl-row vdl-jr-row${viol(r) ? ' viol' : ''}${i < hits.length ? ' pl-hit' : ''}" data-k="${r._k}"><div class="main"><div class="ttl"><span class="vdl-tag">${U.esc(catName(r))}</span>${r._k === 'pun' ? punTermTag(r.transaction_desc, punType(String(r.transaction_desc || ''))) : ''}<span class="sub" style="margin:0">${fmtDate(r.time)}</span>${viol(r) ? `<span class="vdl-viol-tag" title="С 08:00 до 20:00 МСК — рабочее время администратора (п. 3.24)">${SLACK[slackOf(r)]} в рабочее время</span>` : ''}${r._spec ? (r._near === 'tp' ? `<span class="vdl-spec-tag tp" title="Написано в течение 10 минут после телепорта к этому игроку (или его к себе) — админ был рядом с ним">рядом с ${U.esc(r._spec)} (после ТП)</span>` : `<span class="vdl-spec-tag" title="Написано, пока админ следил за этим игроком">в спеке за ${U.esc(r._spec)}</span>`) : ''}</div><div class="sub vdl-desc">${mark(moneyText(r.transaction_desc), J.q.trim())}</div></div></div>`)
+                      .map((r, i) => `${pl && i === hits.length && hits.length ? '<div class="vdl-jr-sep">Остальные записи админа</div>' : ''}<div class="vdl-row vdl-jr-row${viol(r) ? ' viol' : ''}${i < hits.length ? ' pl-hit' : ''}" data-k="${r._k}"><div class="main"><div class="ttl"><span class="vdl-tag">${U.esc(catName(r))}</span>${r._k === 'pun' ? punTermTag(r.transaction_desc, punType(String(r.transaction_desc || ''))) : ''}<span class="sub" style="margin:0">${fmtDate(r.time)}</span>${viol(r) ? `<span class="vdl-viol-tag" title="С 08:00 до 20:00 МСК — рабочее время администратора (п. 3.24)">${SLACK[slackOf(r)]} в рабочее время</span>` : ''}${r._spec ? (r._near === 'tp' ? `<span class="vdl-spec-tag tp" title="Написано в течение 10 минут после телепорта к этому игроку (или его к себе) — админ был рядом с ним">рядом с&nbsp;${U.esc(r._spec)} (после ТП)</span>` : `<span class="vdl-spec-tag" title="Написано, пока админ следил за этим игроком">в спеке за&nbsp;${U.esc(r._spec)}</span>`) : ''}</div><div class="sub vdl-desc">${mark(moneyText(r.transaction_desc), J.q.trim())}</div></div></div>`)
                       .join('') + (rows.length > J.n ? `<div class="btns" style="padding:8px"><button class="btn" data-a="jmore">${icon('download', 13)}Показать ещё ${Math.min(100, rows.length - J.n)} (осталось ${rows.length - J.n})</button></div>` : '')
                 : `<div class="vdl-row"><div class="main sub">${J.src === 'all' && !J.allRows ? 'Загружаю все записи админа…' : 'Ничего не нашлось'}</div></div>`;
             const jm = listBox.querySelector('[data-a="jmore"]');
@@ -6253,6 +6630,7 @@ const SettingsUI = {
           ${this.chk('data-rail', 'Большая полоса прокрутки', Store.get('rail', true))}
           ${this.chk('data-nav', 'Кнопки ⤓ / Вперёд в шапке таблицы', Store.get('navBtns', true))}
           ${this.chk('data-bigcat', 'Большой список категорий с закреплением ★', Store.get('bigCats', true))}
+          ${this.chk('data-newlook', 'Новый вид аналитики и админ-действий', NewLook.on())}
           ${this.chk('data-admhide', 'Скрыть «Админ-действия», «Связи» и «Наказания»', AdmGate.hidden(), (Store.get('admAccess', null) || {}).ok === false ? '<span class="sub" style="margin-left:auto">нет доступа к админ-категориям</span>' : '')}
         </div>`;
     },
@@ -6273,6 +6651,7 @@ const SettingsUI = {
             Store.set('navBtns', e.target.checked);
             LogsPage.navBtns();
         };
+        root.querySelector('[data-newlook]').onchange = e => NewLook.set(e.target.checked);
         root.querySelector('[data-bigcat]').onchange = e => {
             Store.set('bigCats', e.target.checked);
             LogsPage.catPins();
@@ -7679,6 +8058,7 @@ async function main() {
     setHas(ed);
     if (ON_LOGS) edSwitch(ed, quick ? '' : acc.install);
     if (ON_LOGS) LogsPage.start(info);
+    if (ON_LOGS) setTimeout(() => NewLook.offer(), 2500);
     else Profile.start();
     if (ON_LOGS) {
         AdmGate.apply();
