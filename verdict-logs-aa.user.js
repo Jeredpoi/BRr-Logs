@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.110
+// @version      1.2.111
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды) и подсчёт админ-действий за период, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.110
+// @version      1.2.111
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды) и подсчёт админ-действий за период, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.110';
+const VERSION = '1.2.111';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -1125,7 +1125,9 @@ const Api = {
         const wait = this.gap - (Date.now() - this.last);
         if (wait > 0) await new Promise(r => setTimeout(r, wait));
         this.last = Date.now();
-        const q = new URLSearchParams(params);
+        // список значений (category_id__exact: ['39', '41']) — сайт понимает только повтор параметра, «39,41» он не применяет
+        const q = new URLSearchParams();
+        for (const [k, v] of Object.entries(params)) (Array.isArray(v) ? v : [v]).forEach(x => q.append(k, x));
         q.set('order_by', this.order);
         q.set('offset', String(offset));
         q.set('auto', 'false');
@@ -3639,10 +3641,10 @@ const NICK_RE = /\b[A-Z][A-Za-z0-9]{1,20}_[A-Z][A-Za-z0-9]{1,20}\b/g;
 const ADMIN_CATS = [
     // на сайте: «Админ-действия», «Админ-общий-чат», «Админ-чат», «Админ-блокировки», «Админ-супердействия»
     { k: 'act', name: 'Админ действия', re: /^админ[\s-]*действ/i, def: '41' },
-    { k: 'gchat', name: 'Админ общий чат', re: /^админ[\s-]*общ\S*[\s-]*чат/i },
+    { k: 'gchat', name: 'Админ общий чат', re: /^админ[\s-]*общ\S*[\s-]*чат/i, def: '43' },
     { k: 'chat', name: 'Админ чат', re: /^админ[\s-]*чат/i, def: '39' },
     { k: 'block', name: 'Админ блокировки', re: /^админ[\s-]*блок/i, def: '45' },
-    { k: 'super', name: 'Супер наказания', re: /супер[\s-]*(наказ|действ)/i }
+    { k: 'super', name: 'Админ супердействия', re: /супер[\s-]*(наказ|действ)/i, def: '46' }
     // «Жалобы/Вопросы» сюда не входят: куратор считает только категории с «Админ» в названии
 ];
 // виды админ-действий по тексту записи (формулировки сайта логов); первое совпадение.
@@ -3937,10 +3939,29 @@ const AdminView = {
                     // запись сайта могла прийти без номера категории — проставляем тот, по которому искали
                     own.push(r.category_id == null ? Object.assign({}, r, { category_id: cat.id }) : r);
                 });
+            // все нужные категории — одним листанием (сайт отдаёт несколько категорий сразу), потом раскладываем по категориям;
+            // нет доступа к одной из них, записей больше 60 страниц или запись без номера категории — по одной категории, как раньше
+            const repCat = this.known().find(x => /жалоб/i.test(x.name)) || { id: '40' };
+            const evCat = this.known().find(x => /ивент|квест/i.test(x.name)) || { id: '35' };
+            const allIds = [...new Set([...ready.map(c => String(c.id)), String(repCat.id), String(evCat.id)])];
+            let pre = null;
+            if (allIds.length > 1) {
+                const r = await Api.all({ player_name__exact: nick, category_id__exact: allIds, ...range }, 200, (p, n) => this.prog(`Все категории: страница ${p}, записей ${n}…`, gen), null, alive, 0, { strict: true }).catch(() => null);
+                if (!alive()) return;
+                if (r && !r.noAccess && !r.capped && r.every(x => x && x.category_id != null)) {
+                    pre = new Map(allIds.map(id => [id, []]));
+                    r.forEach(x => pre.has(String(x.category_id)) && pre.get(String(x.category_id)).push(x));
+                }
+            }
+            const got = id => {
+                const v = (pre.get(String(id)) || []).slice();
+                v.capped = false;
+                return v;
+            };
             for (const [i, cat] of ready.entries()) {
                 const step = `${cat.name} (${i + 1}/${ready.length})`;
                 // как считает куратор: фильтр сайта «ник + категория» за период — число записей
-                const r = await Api.all({ player_name__exact: nick, category_id__exact: cat.id, ...range }, 60, (p, n) => this.prog(`${step}: страница ${p}, записей ${n}…`, gen), null, alive, 0, { strict: true });
+                const r = pre ? got(cat.id) : await Api.all({ player_name__exact: nick, category_id__exact: cat.id, ...range }, 60, (p, n) => this.prog(`${step}: страница ${p}, записей ${n}…`, gen), null, alive, 0, { strict: true });
                 // нет доступа к категории у этой учётной записи — считаем остальные и пишем об этом
                 if (r.noAccess) {
                     noAccess.push(cat.name);
@@ -3954,10 +3975,9 @@ const AdminView = {
             // «Жалобы/Вопросы»: куратор считает «взял репорт» (Тип: в работе), «закрыл репорт» (закрыл обращение),
             // мут репорта и PM (/pm ID); ответы в репорте — справкой. Если категорию отметили в «Что считать» целиком — считается вся
             let repInfo = null;
-            const repCat = this.known().find(x => /жалоб/i.test(x.name)) || { id: '40' };
             if (repCat && !ready.some(c => String(c.id) === String(repCat.id))) {
                 // все записи админа в жалобах за период: считаются закрытия и муты репорта, остальное — для справки
-                const r = await Api.all({ player_name__exact: nick, category_id__exact: repCat.id, ...range }, 60, (p, n) => this.prog(`Жалобы/вопросы: страница ${p}, записей ${n}…`, gen), null, alive, 0, { strict: true });
+                const r = pre ? got(repCat.id) : await Api.all({ player_name__exact: nick, category_id__exact: repCat.id, ...range }, 60, (p, n) => this.prog(`Жалобы/вопросы: страница ${p}, записей ${n}…`, gen), null, alive, 0, { strict: true });
                 if (!alive()) return;
                 const RM = /действие:\s*выдача\s+мута\s+репорта/i,
                     CL = /тип:\s*закрыта\.\s*причина:[^.]*закрыл\s+обращение/i;
@@ -3979,9 +3999,8 @@ const AdminView = {
             }
             // «Ивенты и квесты»: в счёт не идут, но в журнале — участие в ивентах в рабочее время помечается
             let events = [];
-            const evCat = this.known().find(x => /ивент|квест/i.test(x.name)) || { id: '35' };
             if (!ready.some(c => String(c.id) === String(evCat.id))) {
-                const r = await Api.all({ player_name__exact: nick, category_id__exact: evCat.id, ...range }, 20, (p, n) => this.prog(`Ивенты: страница ${p}, записей ${n}…`, gen), null, alive, 0, { strict: true }).catch(() => []);
+                const r = pre ? got(evCat.id) : await Api.all({ player_name__exact: nick, category_id__exact: evCat.id, ...range }, 20, (p, n) => this.prog(`Ивенты: страница ${p}, записей ${n}…`, gen), null, alive, 0, { strict: true }).catch(() => []);
                 if (!alive()) return;
                 if (!r.noAccess) events = r.filter(x => x.category_id == null || String(x.category_id) === String(evCat.id)).map(x => (x.category_id == null ? Object.assign({}, x, { category_id: evCat.id }) : x));
             }
@@ -4072,14 +4091,27 @@ const AdminView = {
             hi = Math.max(...rr.map(z => z.b));
         const span = { time__gte: new Date(Math.max(Date.parse(range.time__gte), lo)).toISOString(), time__lte: new Date(Math.min(Date.parse(range.time__lte), hi + 60e3)).toISOString() };
         const out = [];
+        const put = (rows, c) =>
+            rows.forEach(x => {
+                const hit = this.nearOf(rr, new Date(x.time).getTime());
+                if (hit) out.push(Object.assign({}, x, { category_id: x.category_id == null ? c.id : x.category_id, _spec: hit.who, _near: hit.kind }));
+            });
+        // все чаты одним листанием: по запросу на чат сайт отвечает 429 («слишком часто»); не вышло — по одному чату
+        if (chats.length > 1) {
+            const ids = chats.map(c => String(c.id));
+            const r = await Api.all({ player_name__exact: nick, category_id__exact: ids, ...span }, 20, (pg, n) => this.prog(`Сообщения в слежке и после ТП: страница ${pg}, записей ${n}…`, gen), null, alive, 0, { strict: true }).catch(() => null);
+            if (!alive()) return [];
+            if (r && !r.noAccess && !r.capped && r.every(x => x && x.category_id != null)) {
+                const byId = new Map(chats.map(c => [String(c.id), c]));
+                r.forEach(x => byId.has(String(x.category_id)) && put([x], byId.get(String(x.category_id))));
+                return out;
+            }
+        }
         for (const [i, c] of chats.entries()) {
             const r = await Api.all({ player_name__exact: nick, category_id__exact: c.id, ...span }, 10, (pg, n) => this.prog(`Сообщения в слежке и после ТП: ${c.name} (${i + 1}/${chats.length}), записей ${n}…`, gen), null, alive, 0, { strict: true }).catch(() => []);
             if (!alive()) return [];
             if (r.noAccess) continue;
-            r.forEach(x => {
-                const hit = this.nearOf(rr, new Date(x.time).getTime());
-                if (hit) out.push(Object.assign({}, x, { category_id: x.category_id == null ? c.id : x.category_id, _spec: hit.who, _near: hit.kind }));
-            });
+            put(r, c);
         }
         return out;
     },
