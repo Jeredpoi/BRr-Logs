@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.128
+// @version      1.2.129
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.128
+// @version      1.2.129
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.128';
+const VERSION = '1.2.129';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -2096,25 +2096,26 @@ function snakeLoader(host) {
   const doc = host.ownerDocument;
   const win = doc.defaultView;
   const CELL = 14, GAP = 3, FIELD_H = 150, RADIUS = 10;
+  const SQ = CELL - GAP, SQ_R = 3;                // квадрат тела и его скругление
   const STEP = 1000 / 8.5;                        // ~8.5 клеток в секунду
-  const GREEN = '#3ddc84', RED = '#ff5d6c';
+  const GREEN = '#3ddc84', HEAD = '#6af0a2', RED = '#ff5d6c', INK = '#14161f';
   const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const rnd = (a, b) => a + Math.random() * (b - a);
 
-  const W = Math.floor(host.clientWidth || host.getBoundingClientRect().width || 330);
+  const dpr = win.devicePixelRatio || 1;
+  const canvas = doc.createElement('canvas');
+  canvas.style.cssText = `display:block;width:100%;max-width:100%;height:${FIELD_H}px`;
+  host.appendChild(canvas);
+  const W = Math.floor(canvas.getBoundingClientRect().width || host.clientWidth || 330);
   const cols = Math.floor(W / CELL), rows = Math.floor(FIELD_H / CELL);
   const fw = cols * CELL, fh = rows * CELL;
   const ox = (W - fw) / 2, oy = (FIELD_H - fh) / 2;
   const total = cols * rows;
-  const dpr = win.devicePixelRatio || 1;
 
-  const canvas = doc.createElement('canvas');
-  canvas.style.cssText = `display:block;width:100%;max-width:100%;height:${FIELD_H}px`;
-  host.style.overflow = 'hidden';
   canvas.width = Math.round(W * dpr);
   canvas.height = Math.round(FIELD_H * dpr);
   const ctx = canvas.getContext('2d');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  host.appendChild(canvas);
 
   const reduce = win.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const key = (x, y) => y * cols + x;
@@ -2122,7 +2123,9 @@ function snakeLoader(host) {
   const copy = cells => cells.map(c => ({ x: c.x, y: c.y }));
 
   let snake = [], prev = [], apple = null, flashes = [];
-  let phase = 'in', fade = 0, acc = 0, last = null, spawnedAt = 0;
+  let heading = { x: 1, y: 0 };                   // куда смотрит голова (последний ход)
+  let phase = 'in', fade = 0, k = 0, lastStep = 0, spawnedAt = 0, last = null;
+  let eyeAng = 0, blinkAt = 0, blinkT = -1, tongueAt = 0, tongueT = -1;
   let raf = 0, stopped = false;
 
   function rr(x, y, w, h, r) {
@@ -2150,8 +2153,15 @@ function snakeLoader(host) {
     const cy = Math.min(rows - 3, Math.max(2, Math.floor(rows * (0.2 + 0.6 * Math.random()))));
     snake = [0, 1, 2].map(i => ({ x: cx - d[0] * i, y: cy - d[1] * i }));
     prev = copy(snake);
+    heading = { x: d[0], y: d[1] };
+    eyeAng = Math.atan2(d[1], d[0]);
     flashes = [];
     spawnedAt = now;
+    k = 0;
+    blinkT = -1;
+    tongueT = -1;
+    blinkAt = now + rnd(1500, 3000);
+    tongueAt = now + rnd(1800, 2800);
     placeApple();
   }
 
@@ -2193,19 +2203,21 @@ function snakeLoader(host) {
     return safe.length ? safe[Math.floor(Math.random() * safe.length)] : null;
   }
 
+  // Сегмент i переходит из своей прошлой клетки prev[i] в клетку snake[i] (соседние или та же).
   function step(now) {
     const old = copy(snake);
     const nd = chooseDir();
     if (!nd || snake.length > total * 0.4 || now - spawnedAt > 45000) {
       phase = 'out';                              // плавно гаснем и начинаем заново
       prev = copy(snake);
-      acc = 0;
+      k = 0;
       return;
     }
     const head = { x: old[0].x + nd.x, y: old[0].y + nd.y };
     const ate = apple && head.x === apple.x && head.y === apple.y;
     snake = [head, ...(ate ? old : old.slice(0, -1))];
     prev = old;
+    heading = nd;
     if (ate) {
       flashes.push({ x: apple.x, y: apple.y, t: now });
       placeApple();
@@ -2215,18 +2227,83 @@ function snakeLoader(host) {
   function update(dt, now) {
     if (phase === 'in') {
       fade = Math.min(1, fade + dt / 500);
-      if (fade >= 1) phase = 'run';
+      if (fade >= 1) { phase = 'run'; lastStep = now; }
     } else if (phase === 'out') {
       fade = Math.max(0, fade - dt / 700);
       if (fade <= 0) { spawn(now); phase = 'in'; }
     } else {
-      acc += dt;
-      while (acc >= STEP && phase === 'run') { acc -= STEP; step(now); }
+      // шаги по сетке от опорной точки lastStep: без накопления ошибки
+      if (now - lastStep > 3 * STEP) lastStep = now;   // вкладка была в фоне — не догоняем
+      while (phase === 'run' && now - lastStep >= STEP) { lastStep += STEP; step(now); }
+      k = phase === 'run' ? Math.min(1, (now - lastStep) / STEP) : 0;
+      // моргание и язычок по таймеру
+      if (blinkT < 0 && now >= blinkAt) blinkT = now;
+      if (blinkT >= 0 && now - blinkT > 150) { blinkT = -1; blinkAt = now + rnd(2600, 4800); }
+      if (tongueT < 0 && now >= tongueAt) tongueT = now;
+      if (tongueT >= 0 && now - tongueT > 460) { tongueT = -1; tongueAt = now + rnd(2200, 3200); }
+    }
+    // глаза плавно поворачиваются за головой (по кратчайшей дуге)
+    const tgt = Math.atan2(heading.y, heading.x);
+    const diff = Math.atan2(Math.sin(tgt - eyeAng), Math.cos(tgt - eyeAng));
+    eyeAng += diff * (1 - Math.exp(-dt / 60));
+  }
+
+  // визуальная позиция сегмента i в пикселях (центр клетки)
+  function segPos(i) {
+    const a = prev[Math.min(i, prev.length - 1)], b = snake[i];
+    const x = a.x + (b.x - a.x) * k, y = a.y + (b.y - a.y) * k;
+    return { x: ox + (x + .5) * CELL, y: oy + (y + .5) * CELL };
+  }
+
+  function drawApple(now) {
+    const s = 12 * (0.9 + 0.07 * Math.sin(now / 380));   // мягкий пульс
+    const cx = ox + (apple.x + .5) * CELL, cy = oy + (apple.y + .5) * CELL;
+    ctx.fillStyle = RED;
+    rr(cx - s / 2, cy - s / 2, s, s, s * 0.36);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.35)';            // блик
+    ctx.beginPath();
+    ctx.arc(cx - s * 0.22, cy - s * 0.12, s * 0.11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = GREEN;                              // листик
+    ctx.beginPath();
+    ctx.ellipse(cx + s * 0.1, cy - s / 2 - 0.4, 2.4, 1.2, -0.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawHead(now, p) {
+    const f = [Math.cos(eyeAng), Math.sin(eyeAng)], s = [-f[1], f[0]];   // вперёд и вбок
+    if (tongueT >= 0) {                                 // язычок: выстреливает и прячется
+      const q = Math.min(1, (now - tongueT) / 460), e = Math.sin(Math.PI * q);
+      const bx = p.x + f[0] * SQ / 2, by = p.y + f[1] * SQ / 2;   // язычок выходит из края головы
+      const tx = bx + f[0] * 2.4 * e, ty = by + f[1] * 2.4 * e;
+      ctx.strokeStyle = RED;
+      ctx.lineWidth = 1.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.lineTo(tx, ty);
+      ctx.moveTo(tx + f[0] * 1.4 + s[0] * 1.1, ty + f[1] * 1.4 + s[1] * 1.1);
+      ctx.lineTo(tx, ty);
+      ctx.lineTo(tx + f[0] * 1.4 - s[0] * 1.1, ty + f[1] * 1.4 - s[1] * 1.1);
+      ctx.stroke();
+    }
+    const bq = blinkT >= 0 ? Math.min(1, (now - blinkT) / 150) : 0;
+    const open = blinkT >= 0 ? 1 - 0.9 * Math.sin(Math.PI * bq) : 1;
+    for (const sg of [-1, 1]) {
+      const ex = p.x + f[0] * 1.5 + s[0] * 2.4 * sg, ey = p.y + f[1] * 1.5 + s[1] * 2.4 * sg;
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.ellipse(ex, ey, 2.4, 2.4 * open, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = INK;                              // зрачок смотрит по направлению движения
+      ctx.beginPath();
+      ctx.ellipse(ex + f[0] * 0.9, ey + f[1] * 0.9, 1.25, 1.25 * open, 0, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 
   function draw(now) {
-    const k = Math.min(1, acc / STEP);
     ctx.globalAlpha = 1;
     ctx.clearRect(0, 0, W, FIELD_H);
 
@@ -2241,23 +2318,26 @@ function snakeLoader(host) {
     ctx.stroke();
     ctx.restore();
 
-    if (apple) {                                  // яблоко с мягким пульсом
-      const s = (CELL - GAP) * (0.9 + 0.07 * Math.sin(now / 380));
-      const cx = ox + (apple.x + .5) * CELL, cy = oy + (apple.y + .5) * CELL;
+    if (apple) {
       ctx.globalAlpha = fade;
-      ctx.fillStyle = RED;
-      rr(cx - s / 2, cy - s / 2, s, s, 3);
+      drawApple(now);
+    }
+
+    // тело: отдельные квадраты по клеткам, к хвосту бледнеют (до 35%)
+    const n = snake.length;
+    const pts = [];
+    for (let i = 0; i < n; i++) pts.push(segPos(i));
+    for (let i = n - 1; i >= 0; i--) {            // голова рисуется последней, сверху
+      const p = pts[i];
+      ctx.globalAlpha = fade * (i ? 1 - 0.65 * i / (n - 1) : 1);
+      ctx.fillStyle = i ? GREEN : HEAD;
+      rr(p.x - SQ / 2, p.y - SQ / 2, SQ, SQ, SQ_R);
       ctx.fill();
     }
 
-    const n = snake.length;
-    for (let i = n - 1; i >= 0; i--) {            // от хвоста к голове
-      const a = prev[Math.min(i, prev.length - 1)], b = snake[i];
-      const x = a.x + (b.x - a.x) * k, y = a.y + (b.y - a.y) * k;
-      ctx.globalAlpha = fade * (1 - 0.65 * i / Math.max(1, n - 1));
-      ctx.fillStyle = GREEN;
-      rr(ox + x * CELL + GAP / 2, oy + y * CELL + GAP / 2, CELL - GAP, CELL - GAP, 3);
-      ctx.fill();
+    if (n) {                                      // мордочка поверх головы-квадрата
+      ctx.globalAlpha = fade;
+      drawHead(now, pts[0]);
     }
 
     flashes = flashes.filter(f => now - f.t < 350);
@@ -2271,6 +2351,7 @@ function snakeLoader(host) {
       rr(cx - s / 2, cy - s / 2, s, s, 4);
       ctx.stroke();
     }
+    ctx.globalAlpha = 1;
   }
 
   function stop() {
@@ -2294,10 +2375,13 @@ function snakeLoader(host) {
   if (reduce) {                                   // статичный кадр без движения
     phase = 'run';
     fade = 1;
-    for (let i = 0; i < 25; i++) step(0);
+    for (let i = 0; i < 25 && phase === 'run'; i++) step(0);
     flashes = [];
     prev = copy(snake);
-    acc = 0;
+    k = 0;
+    eyeAng = Math.atan2(heading.y, heading.x);
+    blinkT = -1;
+    tongueT = -1;
     draw(0);
     return stop;
   }
@@ -4578,7 +4662,7 @@ const AdminView = {
         const alive = () => gen === this._gen;
         const out = this.scrim.querySelector('.vdl-out');
         out.innerHTML = '';
-        const stopSnake = NewLook.on() ? snakeLoader(out.appendChild(document.createElement('div'))) : null;
+        const stopSnake = NewLook.on() ? snakeLoader(out.appendChild(Object.assign(document.createElement('div'), { style: 'overflow:hidden' }))) : null;
         try {
             // номера категорий ещё не известны — сначала ищем их на сайте
             if (this.resolve().some(c => !c.id && !c.opt && this.ids()[c.k] !== '-')) {
@@ -5396,7 +5480,7 @@ const AdminView = {
 
 // ---------- Боты: реклама в чатах, много аккаунтов с одного IP, низкий уровень ----------
 // ищем только эти телеграмы (свои можно дописать в «Что ловить»)
-const BOT_PHRASES = ['@Arcanum_br', '@gad_om'];
+const BOT_PHRASES = ['@br_banda'];
 // латиница и цифры, похожие на русские буквы, — к русским; без пробелов и знаков
 const BOT_LOOK = { a: 'а', b: 'в', c: 'с', e: 'е', g: 'г', h: 'н', k: 'к', m: 'м', n: 'п', o: 'о', p: 'р', r: 'г', t: 'т', u: 'и', x: 'х', y: 'у', 0: 'о', 3: 'з', 6: 'б', ё: 'е' };
 function botNorm(s, keepLatin) {
@@ -5432,17 +5516,16 @@ const Bots = {
             }
             Store.set('botCfgV', 2);
         }
-        // 1.2.127: в сохранённый список добавляем недостающие фразы по умолчанию (на телефоне оставался один @gad_om)
-        if (Store.get('botCfgV', 0) < 3) {
+        // 1.2.129: боты сейчас пишут @br_banda — старые телеграмы (@gad_om, @Arcanum_br) убираем, @br_banda добавляем
+        if (Store.get('botCfgV', 0) < 4) {
             if (saved.phrases != null) {
-                const have = String(saved.phrases).split(/\n|,/).map(x => x.trim().toLowerCase());
-                const add = BOT_PHRASES.filter(p => !have.includes(p.toLowerCase()));
-                if (add.length) {
-                    saved.phrases = String(saved.phrases).replace(/\s+$/, '') + '\n' + add.join('\n');
-                    Store.set('botCfg', saved);
-                }
+                const old = ['@gad_om', '@arcanum_br'];
+                const list = String(saved.phrases).split(/\n|,/).map(x => x.trim()).filter(x => x && !old.includes(x.toLowerCase()));
+                BOT_PHRASES.forEach(p => list.some(x => x.toLowerCase() === p.toLowerCase()) || list.unshift(p));
+                saved.phrases = list.join('\n');
+                Store.set('botCfg', saved);
             }
-            Store.set('botCfgV', 3);
+            Store.set('botCfgV', 4);
         }
         return Object.assign({}, this.DEF, saved);
     },
