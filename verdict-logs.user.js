@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.129
+// @version      1.2.130
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.129
+// @version      1.2.130
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.129';
+const VERSION = '1.2.130';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -2095,7 +2095,7 @@ const mskHour = t => new Date(t + 3 * 3600e3).getUTCHours();
 function snakeLoader(host) {
   const doc = host.ownerDocument;
   const win = doc.defaultView;
-  const CELL = 14, GAP = 3, FIELD_H = 150, RADIUS = 10;
+  const CELL = 14, GAP = 1, FIELD_H = 150, RADIUS = 10;
   const SQ = CELL - GAP, SQ_R = 3;                // квадрат тела и его скругление
   const STEP = 1000 / 8.5;                        // ~8.5 клеток в секунду
   const GREEN = '#3ddc84', HEAD = '#6af0a2', RED = '#ff5d6c', INK = '#14161f';
