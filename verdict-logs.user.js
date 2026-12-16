@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.127
+// @version      1.2.128
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.127
+// @version      1.2.128
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.127';
+const VERSION = '1.2.128';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -2100,7 +2100,7 @@ function snakeLoader(host) {
   const GREEN = '#3ddc84', RED = '#ff5d6c';
   const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
-  const W = Math.floor(host.getBoundingClientRect().width || host.clientWidth || 330);
+  const W = Math.floor(host.clientWidth || host.getBoundingClientRect().width || 330);
   const cols = Math.floor(W / CELL), rows = Math.floor(FIELD_H / CELL);
   const fw = cols * CELL, fh = rows * CELL;
   const ox = (W - fw) / 2, oy = (FIELD_H - fh) / 2;
@@ -2108,7 +2108,8 @@ function snakeLoader(host) {
   const dpr = win.devicePixelRatio || 1;
 
   const canvas = doc.createElement('canvas');
-  canvas.style.cssText = `display:block;width:${W}px;height:${FIELD_H}px`;
+  canvas.style.cssText = `display:block;width:100%;max-width:100%;height:${FIELD_H}px`;
+  host.style.overflow = 'hidden';
   canvas.width = Math.round(W * dpr);
   canvas.height = Math.round(FIELD_H * dpr);
   const ctx = canvas.getContext('2d');
@@ -4658,7 +4659,6 @@ const AdminView = {
             // и прогул рабочего времени: казино (3), контейнеры (30), компьютерный клуб (в «Охота, рыбалка, клуб» — 15)
             const evSrc = [
                 { id: evCat.id, q: {}, n: 'Ивенты' },
-                { id: '7', q: { transaction_desc__ilike: '%мероприят%' }, n: 'Мероприятия', re: /мероприят/i },
                 { id: '3', q: {}, n: 'Казино', re: /^(?!.*(принял|уволил) игрока)/i },
                 { id: '30', q: {}, n: 'Контейнеры', re: /^(?!.*возврат ставки)/i },
                 { id: '15', q: { transaction_desc__ilike: '%компьютерный клуб%' }, n: 'Компьютерный клуб', re: /компьютерный клуб/i }
@@ -4994,11 +4994,11 @@ const AdminView = {
             return 'act';
         };
         // ивент в рабочее время админа (08:00–20:00 МСК) — нарушение
-        // не работа админа: ивенты, мероприятия, казино, работы, компьютерный клуб — в рабочее время это прогул
+        // не работа админа: ивенты (мероприятия от администрации — можно), казино, работы, компьютерный клуб — в рабочее время это прогул
         const slackOf = r => {
             const c = String(r.category_id),
                 t = String(r.transaction_desc || '');
-            if (c === '35' || /ивент|квест/i.test(String(catName(r) || '')) || (c === '7' && /мероприят/i.test(t))) return 'event';
+            if (c === '35' || /ивент|квест/i.test(String(catName(r) || ''))) return 'event';
             if (c === '3') return /(принял|уволил) игрока/i.test(t) ? '' : 'casino';
             if (c === '30') return /возврат ставки/i.test(t) ? '' : 'cont';
             if (c === '15' && /компьютерный клуб/i.test(t)) return 'club';
