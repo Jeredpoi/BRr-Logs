@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.130
+// @version      1.2.131
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.130
+// @version      1.2.131
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.130';
+const VERSION = '1.2.131';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -906,6 +906,7 @@ const LOGS_UI_CSS = `
 .vdl-jr-row.pl-hit { box-shadow: inset 3px 0 0 #2fbf71; background: color-mix(in srgb, #2fbf71 8%, transparent); }
 .vdl-jr-sep { padding: 10px 14px 6px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--tx-3); border-top: 1px solid var(--line); }
 .vdl-spec-tag { display: inline-flex; align-items: center; margin-left: 6px; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 600; color: #fff; background: #3aa0ff; }
+.vdl-spec-tag *, .vdl-tag-ev * { color: inherit !important; }
 .vdl-chip-viol { border-color: color-mix(in srgb, #e5484d 55%, transparent) !important; color: #ff8a8d !important; }
 .vdl-chip-viol.on { background: #e5484d !important; color: #fff !important; }
 .vdl-viol-tag { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 600; color: #fff; background: #e5484d; }
@@ -1065,7 +1066,9 @@ input[type="checkbox"]:checked::after { transform: rotate(45deg) scale(1); }
 /* выпадающий список сортировки в фокусе — как поле ввода */
 select.inp:focus { border-color: var(--acc); }
 /* телефон: «Разработчику» в шапке — одной иконкой (подпись в подсказке), подзаголовок не рвётся на 4 строки */
-@media (max-width: 520px) { .m-head .btn[data-a="mail"] { font-size: 0; gap: 0; width: 34px; padding: 0; justify-content: center; } }
+@media (max-width: 520px) { .m-head .btn[data-a="mail"], .m-head .btn[data-a="cfg"] { font-size: 0; gap: 0; width: 34px; padding: 0; justify-content: center; } }
+/* палец: кнопки периода, вкладки и мелкие кнопки — не меньше 36 px */
+@media (pointer: coarse) { .seg > button { min-height: 36px; } .vdl-an .icon-btn, .m-head .icon-btn { min-width: 36px; min-height: 36px; } }
 /* телефон: в полосах названию больше места, чем полоске (не режется «Смотрел список а…») */
 @media (max-width: 700px) { .vdl-bar { grid-template-columns: minmax(0, 3fr) 2fr minmax(36px, auto); } }
 /* ---- аналитика: спокойный единый вид ---- */
@@ -1207,6 +1210,15 @@ select.inp:focus { border-color: var(--acc); }
 .vdl-an .vdl-tabs button { flex: 0 1 auto; padding: 0 10px; }
 .vdl-an .vdl-tabs button.on::after { bottom: -3px; }
 @media (max-width: 700px) {
+  /* телефон: 4 вкладки сверху, 3 снизу — без одинокой вкладки в третьей строке */
+  .vdl-an .vdl-tabs:has(> button:nth-child(7):last-child) { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); column-gap: 2px; }
+  .vdl-an .vdl-tabs:has(> button:nth-child(7):last-child) > button { grid-column: span 2; min-width: 0; }
+  .vdl-an .vdl-tabs:has(> button:nth-child(7):last-child) > button:nth-child(5) { grid-column: 2 / span 2; }
+  .vdl-an .vdl-tabs button { padding: 0 3px; gap: 4px; font-size: 11.5px; min-height: 36px; white-space: nowrap; }
+  .vdl-an .vdl-tabs button svg { flex: none; }
+}
+@media (max-width: 430px) {
+  .vdl-an .vdl-tabs:has(> button:nth-child(7):last-child) > button > svg { display: none; }
   .vdl-an .vdl-sum { grid-template-columns: repeat(2, 1fr); }
   .vdl-an .vdl-sum .k { padding: 7px 10px; }
   .vdl-an .vdl-sum .k small { font-size: 9.5px; }
@@ -4546,7 +4558,7 @@ const AdminView = {
             U.h(`<div class="scrim"><div class="modal vdl">
             <div class="m-head"><span class="vic" style="--c:#7a5cff;width:34px;height:34px;border-radius:10px">${icon('lock', 16)}</span>
               <div><div class="m-title">Админ-действия</div><div class="m-sub">Сервер ${U.esc(Api.server() || '?')} · время МСК</div></div>
-              <span style="flex:1"></span><button class="btn" data-a="cfg">${icon('spark', 14)}Что считать</button><button class="icon-btn" data-a="x">${icon('x')}</button></div>
+              <span style="flex:1"></span><button class="btn" data-a="cfg" title="Что считать">${icon('spark', 14)}Что считать</button><button class="icon-btn" data-a="x">${icon('x')}</button></div>
             <div class="pane">
               <div class="vdl-af">
                 <div class="vdl-af-row">
@@ -6094,7 +6106,7 @@ const BotView = {
             U.h(`<div class="scrim"><div class="modal vdl">
             <div class="m-head"><span class="vic" style="--c:#f5a524;width:34px;height:34px;border-radius:10px">${icon('bot', 16)}</span>
               <div><div class="m-title">Поиск ботов</div><div class="m-sub">Реклама в чатах · аккаунты с одного IP · низкий уровень</div></div>
-              <span style="flex:1"></span><button class="btn" data-a="cfg">${icon('spark', 14)}Что ловить</button><button class="icon-btn" data-a="x">${icon('x')}</button></div>
+              <span style="flex:1"></span><button class="btn" data-a="cfg" title="Что ловить">${icon('spark', 14)}Что ловить</button><button class="icon-btn" data-a="x">${icon('x')}</button></div>
             <div class="pane">
               <div class="vdl-form">
                 <div class="seg" data-g="rng">${this.RANGES.map((r, i) => `<button data-v="${i}" class="${i === sel ? 'on' : ''}">${r[0]}</button>`).join('')}<button data-v="custom" class="${sel === 'custom' ? 'on' : ''}">Свой период</button></div>
