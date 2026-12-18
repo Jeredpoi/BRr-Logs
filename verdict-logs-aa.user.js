@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.132
+// @version      1.2.133
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды) и подсчёт админ-действий за период, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.132
+// @version      1.2.133
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды) и подсчёт админ-действий за период, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.132';
+const VERSION = '1.2.133';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -879,16 +879,23 @@ const LOGS_UI_CSS = `
 .vdl-hm-h .lg i:first-child { margin-left: 3px; } .vdl-hm-h .lg i:last-child { margin-right: 3px; }
 /* календарь по дням */
 .vdl-cal-card { padding-bottom: 10px; }
+.vdl-cal-card + .vdl-days { margin-top: 8px; }
 .vdl-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; padding: 0 2px; max-width: 620px; }
 .vdl-cal .wd { font-size: 10.5px; color: var(--tx-3); text-align: center; padding-bottom: 2px; }
 .vdl-cal .pad { display: block; }
-.vdl-cal i { position: relative; display: flex; align-items: center; justify-content: center; height: 34px; border-radius: 8px; font-style: normal; font-size: 12px; font-weight: 600; color: var(--tx-3); background: color-mix(in srgb, var(--acc) calc(var(--a, 0) * 78%), rgba(255,255,255,.04)); transition: transform .14s cubic-bezier(.2,.8,.2,1), box-shadow .14s; }
+.vdl-cal i { position: relative; display: flex; align-items: center; justify-content: center; height: 24px; border-radius: 8px; font-style: normal; font-size: 12px; font-weight: 600; color: var(--tx-3); background: color-mix(in srgb, var(--acc) calc(var(--a, 0) * 78%), rgba(255,255,255,.04)); transition: transform .14s cubic-bezier(.2,.8,.2,1), box-shadow .14s; }
 .vdl-cal i.l3, .vdl-cal i.l4 { color: #fff; }
 .vdl-cal i.l1, .vdl-cal i.l2 { color: var(--tx); }
-.vdl-cal i { flex-direction: column; line-height: 1; gap: 1px; }
+.vdl-cal i { flex-direction: row; line-height: 1; gap: 3px; }
 .vdl-cal i small { font-size: 8.5px; font-weight: 600; opacity: .75; text-transform: uppercase; letter-spacing: .02em; }
 .vdl-cal i:hover, .vdl-cal i.tip-on { transform: scale(1.08); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--acc) 80%, #fff); z-index: 1; }
-@media (max-width: 430px) { .vdl-cal { gap: 3px; } .vdl-cal i { height: 30px; font-size: 11.5px; } }
+@media (max-width: 430px) { .vdl-cal { gap: 3px; } .vdl-cal i { height: 24px; font-size: 11.5px; } .vdl-cal i small { font-size: 7.5px; } }
+.vdl-days > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 10px; font-size: 12.5px; font-weight: 600; color: var(--tx-2); background: rgba(255,255,255,.03); border: 1px solid var(--line); transition: background .15s; }
+.vdl-days > summary::-webkit-details-marker { display: none; }
+.vdl-days > summary:hover { background: rgba(255,255,255,.055); }
+.vdl-days > summary::after { content: ''; margin-left: auto; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg) translate(-2px, -2px); transition: transform .2s; }
+.vdl-days[open] > summary::after { transform: rotate(-135deg) translate(-2px, -2px); }
+.vdl-days[open] > .card { margin-top: 6px; animation: vdlTab .22s cubic-bezier(.2,.8,.2,1) both; }
 .vdl-hours-l { display: grid; grid-template-columns: repeat(4, 1fr) auto; font-size: 10.5px; color: var(--tx-3); padding: 0 2px 8px; }
 .vdl-bar { display: grid; grid-template-columns: minmax(120px, 220px) 1fr minmax(54px, auto); gap: 10px; align-items: center; padding: 6px 2px; font-size: 12.5px; }
 .vdl-bar .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tx-2); }
@@ -958,6 +965,9 @@ const LOGS_UI_CSS = `
 @media (max-width: 700px) { .vdl-af-row { flex-direction: column; } .vdl-af-per button { flex: 1 0 30%; } }
 .vdl-row.tr-big { box-shadow: inset 3px 0 0 #e5484d; }
 .vdl-catlist .vdl-mrow { gap: 10px; }
+.vdl-per-add { flex-wrap: wrap; gap: 8px; }
+.vdl-per-add .nm { flex: none; }
+.vdl-per-add .inp { height: 32px; }
 .vdl-cmp-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .vdl-cmp-side .seg { flex-wrap: wrap; }
 @media (max-width: 700px) { .vdl-cmp-form { grid-template-columns: 1fr; } }
@@ -1217,7 +1227,7 @@ select.inp:focus { border-color: var(--acc); }
 .vdl-an .vdl-hstat { display: flex; flex-wrap: wrap; gap: 6px 26px; padding: 8px 2px 10px; }
 .vdl-an .vdl-hstat small { display: block; font-size: 10.5px; color: var(--tx-3); }
 .vdl-an .vdl-hstat b { font-size: 14px; }
-.vdl-an .vdl-hm { display: block; margin-top: 2px; padding-top: 4px; border-top: 1px solid rgba(255,255,255,.05); }
+.vdl-an .vdl-hm:not(.vdl-cal-w) { display: block; margin-top: 2px; padding-top: 4px; border-top: 1px solid rgba(255,255,255,.05); }
 .vdl-an .vdl-hmap { display: grid; grid-template-columns: 22px repeat(24, minmax(0, 1fr)) 26px; gap: 3px 2px; padding: 0 2px 10px; align-items: center; }
 .vdl-an .vdl-hmap .wd, .vdl-an .vdl-hmap .sm { font-size: 10.5px; color: var(--tx-3); transition: color .12s; }
 .vdl-an .vdl-hmap .sm { text-align: right; font-weight: 600; color: var(--tx-2); }
@@ -4692,19 +4702,49 @@ const AdminView = {
         const [y, m, d] = s.split('-').map(Number);
         return Date.UTC(y, m - 1, d) - 3 * 3600e3;
     },
+    // готовые периоды: встроенные (можно скрыть) и свои «с дня недели по день недели» — из настроек
+    PER_KEYS: [
+        ['today', 'Сегодня'],
+        ['yday', 'Вчера'],
+        ['d7', '7 дней'],
+        ['d30', '30 дней'],
+        ['month', 'Этот месяц'],
+        ['pmonth', 'Прошлый месяц']
+    ],
+    WD: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'],
+    perCfg() {
+        const c = Store.get('admPer', null) || {};
+        return { hide: Array.isArray(c.hide) ? c.hide : [], own: Array.isArray(c.own) ? c.own.filter(x => x && x.f >= 0 && x.f < 7 && x.t >= 0 && x.t < 7) : [] };
+    },
+    // свой период: f, t — дни недели (0 — Пн); cur — текущий (с последнего f по сегодня), иначе последний полный (по последний t)
+    ownRange(x, today = this.mskDay(Date.now())) {
+        const day = k => (new Date(k + 'T12:00:00Z').getUTCDay() + 6) % 7;
+        const shift = (k, n) => new Date(Date.parse(k + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+        const span = (x.t - x.f + 7) % 7;
+        if (x.cur) {
+            const a = shift(today, -((day(today) - x.f + 7) % 7));
+            const b = shift(a, span);
+            return [a, b > today ? today : b];
+        }
+        const b = shift(today, -((day(today) - x.t + 7) % 7));
+        return [shift(b, -span), b];
+    },
+    ownName(x) {
+        return x.name || `${this.WD[x.f]}–${x.cur ? 'сегодня' : this.WD[x.t]}`;
+    },
     presets() {
         const today = this.mskDay(Date.now());
         const [y, m] = today.split('-').map(Number);
         const iso = (yy, mm, dd) => new Date(Date.UTC(yy, mm - 1, dd)).toISOString().slice(0, 10);
         const ago = n => this.mskDay(Date.now() - n * 864e5);
-        return [
-            ['Сегодня', today, today],
-            ['Вчера', ago(1), ago(1)],
-            ['7 дней', ago(6), today],
-            ['30 дней', ago(29), today],
-            ['Этот месяц', iso(y, m, 1), today],
-            ['Прошлый месяц', iso(y, m - 1, 1), iso(y, m, 0)]
-        ];
+        const R = { today: [today, today], yday: [ago(1), ago(1)], d7: [ago(6), today], d30: [ago(29), today], month: [iso(y, m, 1), today], pmonth: [iso(y, m - 1, 1), iso(y, m, 0)] };
+        const c = this.perCfg();
+        const base = this.PER_KEYS.filter(([k]) => !c.hide.includes(k)).map(([k, nm]) => [nm, ...R[k], k]);
+        const own = c.own.map((x, i) => [this.ownName(x), ...this.ownRange(x, today), 'own' + i]);
+        // свои — сразу после «Сегодня»
+        const at = base.length && base[0][3] === 'today' ? 1 : 0;
+        const all = base.slice(0, at).concat(own, base.slice(at));
+        return all.length ? all : [['Сегодня', today, today, 'today']];
     },
 
     open(nick = '') {
@@ -4717,7 +4757,7 @@ const AdminView = {
         this._gen = (this._gen || 0) + 1;
         const last = Store.get('adminLast', {});
         this._day = this.mskDay(Date.now());
-        const P = this.presets();
+        let P = this.presets();
         const scrim = (this.scrim = Layer.add(
             U.h(`<div class="scrim"><div class="modal vdl">
             <div class="m-head"><span class="vic" style="--c:#7a5cff;width:34px;height:34px;border-radius:10px">${icon('lock', 16)}</span>
@@ -4729,7 +4769,7 @@ const AdminView = {
                   <input class="inp vdl-af-nick" data-a="q" placeholder="Ник администратора, например Ivan_Petrov" value="${U.esc(nick || last.nick || '')}">
                   <button class="btn pri" data-a="go">${icon('search', 14)}Посчитать</button>
                 </div>
-                <div class="seg vdl-af-per">${P.map((x, i) => `<button data-p="${i}">${x[0]}</button>`).join('')}<button data-p="custom">Свой период</button></div>
+                <div class="seg vdl-af-per"></div>
                 <div class="vdl-af-custom" hidden>
                   <span class="vdl-af-l">с</span><input class="inp" type="date" data-a="from"><input class="inp vdl-af-t" type="time" data-a="tfrom" title="С какого времени (МСК); пусто — с начала суток">
                   <span class="vdl-af-l">по</span><input class="inp" type="date" data-a="to"><input class="inp vdl-af-t" type="time" data-a="tto" title="По какое время (МСК); пусто — до конца суток">
@@ -4751,10 +4791,10 @@ const AdminView = {
             tto = $('[data-a="tto"]'),
             q = $('[data-a="q"]'),
             custom = $('.vdl-af-custom');
-        // по умолчанию — сегодня
+        // по умолчанию — первый готовый период (обычно «Сегодня»)
         from.value = P[0][1];
         to.value = P[0][2];
-        from.max = to.max = P[0][1];
+        from.max = to.max = this._day;
         // подсвечен готовый период, если даты совпали и время не задано; иначе — «Свой период»
         const mark = () => {
             const hit = !tfrom.value && !tto.value ? P.findIndex(p => p[1] === from.value && p[2] === to.value) : -1;
@@ -4762,8 +4802,16 @@ const AdminView = {
             if (hit < 0) custom.hidden = false;
         };
         [from, to, tfrom, tto].forEach(x => (x.onchange = mark));
-        mark();
-        scrim.querySelectorAll('[data-p]').forEach(b => {
+        // кнопки периодов; после правки в настройках перерисовываются без потери отчёта
+        const per = $('.vdl-af-per');
+        const drawPer = () => {
+            P = this.presets();
+            per.innerHTML = P.map((x, i) => `<button data-p="${i}" title="${x[1] === x[2] ? x[1].split('-').reverse().join('.') : `${x[1].split('-').reverse().join('.')} — ${x[2].split('-').reverse().join('.')}`}">${U.esc(x[0])}</button>`).join('') + '<button data-p="custom">Свой период</button>';
+            bindPer();
+            mark();
+        };
+        this._drawPer = drawPer;
+        const bindPer = () => per.querySelectorAll('[data-p]').forEach(b => {
             b.onclick = () => {
                 if (b.dataset.p === 'custom') {
                     custom.hidden = !custom.hidden;
@@ -4779,6 +4827,7 @@ const AdminView = {
                 if (q.value.trim()) go();
             };
         });
+        drawPer();
         const go = e => {
             if (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.run && this.busy) {
                 this._gen = (this._gen || 0) + 1;
@@ -5183,11 +5232,11 @@ const AdminView = {
           </div>
           <div data-at="day" hidden>
             ${own.length ? `<div class="sec"><h4>Часы активности</h4><div class="card">${H.html}<div class="sub" style="padding:0 2px 8px">Чаще всего — ${String(H.peak).padStart(2, '0')}:00–${String(H.peak).padStart(2, '0')}:59 МСК</div></div></div>` : ''}
-            <div class="sec"><h4>По дням</h4>${days.length > 1 ? `<div class="card vdl-cal-card">${calHtml(days, perDay, ACT)}</div>` : ''}<div class="card">${days
+            <div class="sec"><h4>По дням</h4>${days.length > 1 ? `<div class="card vdl-cal-card">${calHtml(days, perDay, ACT)}</div><details class="vdl-days"><summary>Списком по дням · ${days.length}</summary>` : ''}<div class="card">${days
                 .slice()
                 .reverse()
                 .map(k => `<div class="vdl-bar"><span class="nm">${fmtDay(k)} ${wd(k)}</span><span class="tr"><b style="width:${perDay.get(k) ? Math.max(3, Math.round((perDay.get(k) / dmax) * 100)) : 0}%"></b></span><span class="n${perDay.get(k) ? '' : ' muted'}">${perDay.get(k)}</span></div>`)
-                .join('')}</div></div>
+                .join('')}</div>${days.length > 1 ? '</details>' : ''}</div>
           </div>
           <div data-at="who" hidden><div class="sec"><h4>Над кем работал</h4><div class="card" data-l="who">${
               targets.length
@@ -5886,7 +5935,17 @@ const SettingsUI = {
     // ---- Админ-действия: тот же Store('adminOff'), что и зачёркивание строк в отчёте
     adm() {
         const off = AdminView.off();
-        return `<div class="card">${COUNT_TYPES.map(t => this.chk(`data-t="${t.k}"`, U.esc(t.name), !off.types.has(t.k))).join('')}</div>
+        return `<div class="sec"><h4>Периоды поиска</h4><div class="card">${(() => {
+              const c = AdminView.perCfg();
+              const fmt = r => r.map(d => d.split('-').reverse().slice(0, 2).join('.')).join(' — ');
+              const wd = (attr, v) => `<select class="inp" ${attr} style="width:auto">${AdminView.WD.map((w, i) => `<option value="${i}" ${i === v ? 'selected' : ''}>${w}</option>`).join('')}</select>`;
+              return (
+                  AdminView.PER_KEYS.map(([k, nm]) => this.chk(`data-pk="${k}"`, nm, !c.hide.includes(k))).join('') +
+                  c.own.map((x, i) => `<div class="vdl-mrow"><span class="nm">${U.esc(AdminView.ownName(x))}<span class="sub" style="margin-left:8px">сейчас ${fmt(AdminView.ownRange(x))}</span></span><button class="icon-btn" data-own-x="${i}" title="Убрать">${icon('x', 14)}</button></div>`).join('') +
+                  `<div class="vdl-mrow vdl-per-add"><span class="nm">Свой:</span>с ${wd('data-pf', 4)} по ${wd('data-pt', 3)}<select class="inp" data-pc style="width:auto"><option value="">прошлый полный</option><option value="1">текущий, по сегодня</option></select><input class="inp" data-pn maxlength="20" placeholder="Название" style="width:110px"><button class="btn" data-a="padd">${icon('check', 13)}Добавить</button></div><div class="sub" data-pprev style="padding:6px 2px 2px"></div>`
+              );
+          })()}</div></div>
+          <div class="sec"><h4>Что считать</h4><div class="card">${COUNT_TYPES.map(t => this.chk(`data-t="${t.k}"`, U.esc(t.name), !off.types.has(t.k))).join('')}</div></div>
           <div class="btns" style="margin-top:10px">${off.types.size ? '<button class="btn" data-a="all">Все</button>' : ''}${off.types.size || off.cats.size ? '<button class="btn" data-a="reset">Сбросить</button>' : ''}<span style="flex:1"></span><button class="btn" data-a="cats">Категории…</button></div>`;
     },
     admBind(root, again) {
@@ -5923,6 +5982,42 @@ const SettingsUI = {
                 again();
             };
         root.querySelector('[data-a="cats"]').onclick = () => AdminView.settings();
+        // периоды поиска: в открытом окне кнопки обновляются сразу
+        const perSave = c => {
+            Store.set('admPer', c);
+            if (AdminView._drawPer && AdminView.scrim && AdminView.scrim.isConnected) AdminView._drawPer();
+            again();
+        };
+        root.querySelectorAll('[data-pk]').forEach(i =>
+            i.addEventListener('change', () => {
+                const c = AdminView.perCfg();
+                c.hide = c.hide.filter(k => k !== i.dataset.pk).concat(i.checked ? [] : [i.dataset.pk]);
+                if (c.hide.length >= AdminView.PER_KEYS.length && !c.own.length) return (i.checked = true), toast('Оставь хотя бы один период', 'err');
+                perSave(c);
+            })
+        );
+        root.querySelectorAll('[data-own-x]').forEach(
+            b =>
+                (b.onclick = () => {
+                    const c = AdminView.perCfg();
+                    c.own.splice(+b.dataset.ownX, 1);
+                    perSave(c);
+                })
+        );
+        const nw = () => ({ f: +root.querySelector('[data-pf]').value, t: +root.querySelector('[data-pt]').value, cur: !!root.querySelector('[data-pc]').value, name: root.querySelector('[data-pn]').value.trim() });
+        const prev = () => {
+            const r = AdminView.ownRange(nw());
+            root.querySelector('[data-pprev]').textContent = `Сегодня это ${r.map(d => d.split('-').reverse().join('.')).join(' — ')}`;
+        };
+        root.querySelectorAll('.vdl-per-add select').forEach(x => (x.onchange = prev));
+        prev();
+        root.querySelector('[data-a="padd"]').onclick = () => {
+            const c = AdminView.perCfg();
+            if (c.own.length >= 6) return toast('Своих периодов — не больше 6', 'err');
+            c.own.push(nw());
+            perSave(c);
+            toast('Период добавлен');
+        };
     },
     // ---- Боты
     bot() {
