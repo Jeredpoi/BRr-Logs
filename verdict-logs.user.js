@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.134
+// @version      1.2.135
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.134
+// @version      1.2.135
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.134';
+const VERSION = '1.2.135';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -133,7 +133,9 @@ const BASE_CSS = `
 .v-root { --acc: #e5484d; --acc2: #3aa0ff; --tx: #eceef2; --tx-2: #b9bcc6; --tx-3: #8b8f9a; --line: rgba(255,255,255,.08); font: 13px/1.45 Inter, "Segoe UI", system-ui, sans-serif; color: var(--tx); }
 * { box-sizing: border-box; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
-input, textarea { font: inherit; color: inherit; }
+input, textarea, select { font: inherit; color: inherit; }
+select { color-scheme: dark; }
+option { background: #16181f; color: #eceef2; }
 .scrim { position: fixed; inset: 0; z-index: 2147483001; display: grid; place-items: center; padding: 16px; background: rgba(4,5,9,.55); backdrop-filter: blur(5px); }
 .modal { width: min(560px, 100%); max-height: calc(100vh - 32px); display: flex; flex-direction: column; border-radius: 18px; overflow: hidden;
   background: rgba(16,17,23,.96); border: 1px solid var(--line); box-shadow: 0 30px 80px -24px #000; }
@@ -855,6 +857,12 @@ const LOGS_UI_CSS = `
 .vdl-period input[type=date] { width: 140px; height: 32px; color-scheme: dark; }
 .vdl-form .inp { flex: 1 1 220px; height: 36px; }
 .vdl-prog { font-size: 12px; color: var(--tx-3); margin: 6px 0 10px; min-height: 16px; }
+.vdl-prog .pl { font-weight: 600; color: var(--acc); background: linear-gradient(90deg, var(--acc) 0%, var(--acc) 35%, color-mix(in srgb, var(--acc) 45%, #fff) 50%, var(--acc) 65%, var(--acc) 100%) 0 0 / 250% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: vdlShim 3.2s ease-in-out infinite; }
+.vdl-prog b { font-weight: 600; color: var(--tx-2); font-variant-numeric: tabular-nums; }
+.vdl-prog .vdl-pdot { display: inline-block; width: 6px; height: 6px; margin: 0 7px 1px 1px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 0 0 color-mix(in srgb, var(--acc) 50%, transparent); animation: vdlPdot 1.8s ease-in-out infinite; }
+@keyframes vdlShim { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
+@keyframes vdlPdot { 0%, 100% { opacity: .45; box-shadow: 0 0 0 0 color-mix(in srgb, var(--acc) 45%, transparent); } 50% { opacity: 1; box-shadow: 0 0 0 4px transparent; } }
+@media (prefers-reduced-motion: reduce) { .vdl-prog .pl, .vdl-prog .vdl-pdot { animation: none; } }
 .vdl-sum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
 .vdl-sum .k { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.03); }
 .vdl-sum .k small { display: block; font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--tx-3); }
@@ -2858,8 +2866,14 @@ const Panel = {
     stale() {
         return this.busy && this._runGen !== this._gen;
     },
+    // «Что ищется: подробности» — название этапа мягко переливается цветом акцента, числа чуть ярче
     prog(t) {
-        if (this.scrim && !this.stale()) this.scrim.querySelector('.vdl-prog').textContent = t;
+        if (!this.scrim || this.stale()) return;
+        const el = this.scrim.querySelector('.vdl-prog');
+        if (!t) return void (el.textContent = '');
+        const m = /^([^:]{2,40}):\s*(.*)$/.exec(t),
+            num = x => U.esc(x).replace(/\d+(?:[\s.,]\d+)*/g, d => `<b>${d}</b>`);
+        el.innerHTML = `<i class="vdl-pdot"></i>` + (m ? `<span class="pl">${U.esc(m[1])}</span> ${num(m[2])}` : `<span class="pl">${U.esc(t)}</span>`);
     },
     out(html) {
         if (this.stale()) throw new Error('окно закрыто');
@@ -8809,7 +8823,9 @@ async function main() {
             notice('Нужен VERDICT', '«VERDICT Логи» работает только вместе с основным скриптом VERDICT. Установи или включи его в Tampermonkey и обнови страницу.');
         return;
     }
-    document.dispatchEvent(new CustomEvent('verdict:logs', { detail: JSON.stringify({ v: VERSION, e: EDITION }) }));
+    // личная ссылка с сервера: по ней форум проверяет обновления логов («О скрипте»)
+    const myTok = VDL_TOKEN === '__VDL_' + 'TOKEN__' ? '' : VDL_TOKEN;
+    document.dispatchEvent(new CustomEvent('verdict:logs', { detail: JSON.stringify({ v: VERSION, e: EDITION, u: myTok ? SRV + '/s/' + myTok + '/verdict-logs' : '' }) }));
     if (!ON_LOGS && !/^\/members\//.test(location.pathname)) return;
     Layer.accent(info);
     if (!info.lid) return ON_LOGS && notice('Нужен VERDICT', 'Обнови VERDICT до последней версии — эта не умеет работать с «VERDICT Логи».');
