@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.137
+// @version      1.2.138
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.137
+// @version      1.2.138
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.137';
+const VERSION = '1.2.138';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -104,6 +104,7 @@ const U = {
 };
 
 const ICONS = {
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/>',
     shield: '<path d="M12 3l7 3v5.5c0 4.3-2.9 7.6-7 9.5-4.1-1.9-7-5.2-7-9.5V6z"/>',
     android: '<path d="M6 10.5a6 6 0 0 1 12 0V17a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1z"/><path d="M8.5 5.5L7 3.5M15.5 5.5L17 3.5"/><path d="M9.5 9h.01M14.5 9h.01"/>',
     apple: '<path d="M15.5 4.5c-.9.1-2 .7-2.6 1.5-.6.7-1 1.7-.9 2.7 1 0 2-.6 2.6-1.4.6-.8.9-1.8.9-2.8z"/><path d="M12 9.5c-.9 0-2-.8-3.2-.8C6.7 8.7 5 10.4 5 13.4 5 16.6 7.2 20 8.9 20c.9 0 1.6-.6 3.1-.6s2 .6 3 .6c1.4 0 3.1-2.6 3.6-4.2-1.6-.7-2.3-2-2.3-3.5 0-1.3.7-2.4 1.8-3.1-.8-1-2-1.5-3.1-1.5-1.2 0-2.1.8-3 .8z"/>',
@@ -174,7 +175,20 @@ textarea.inp { height: auto; padding: 9px 12px; }
 .seg button:active { transform: scale(.96); }
 .seg button.on { background: rgba(255,255,255,.1); color: #fff; }
 .toasts { position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 2147483002; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; max-width: calc(100vw - 32px); }
-.toast { display: flex; align-items: center; gap: 10px; padding: 9px 14px 9px 9px; border-radius: 12px; background: rgba(16,17,23,.96); border: 1px solid var(--line); box-shadow: 0 14px 30px -12px #000; line-height: 1.35; pointer-events: auto; animation: vdToastIn .24s cubic-bezier(.2,.8,.2,1) backwards; }
+.toast { position: relative; overflow: hidden; display: flex; align-items: center; gap: 12px; min-width: 250px; max-width: 420px; padding: 13px 18px 14px 15px; border-radius: 16px; font-weight: 600; letter-spacing: .01em; line-height: 1.35; color: #f1f2f5; pointer-events: auto;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--c) 16%, rgba(22,23,31,.9)) 0%, rgba(15,16,21,.92) 55%);
+  backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  border: 1px solid color-mix(in srgb, var(--c) 20%, rgba(255,255,255,.07));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 26px 50px -22px rgba(0,0,0,.9);
+  animation: vdlToastIn .55s cubic-bezier(.16,1,.3,1) both;
+  transition: opacity .4s ease, transform .4s cubic-bezier(.4,0,.2,1), filter .4s ease, max-height .4s ease, padding .4s ease, margin .4s ease; }
+.toast .ti { display: grid; place-items: center; flex: none; color: var(--c); filter: drop-shadow(0 0 6px color-mix(in srgb, var(--c) 60%, transparent)); }
+.toast .ti svg { stroke-width: 2.2; }
+.toast::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, var(--c), color-mix(in srgb, var(--c) 0%, transparent)); transform-origin: left; opacity: .85; animation: vdlToastLife var(--dur, 2.6s) linear both; }
+.toast.stay::after { display: none; }
+.toast.out { opacity: 0; transform: translateY(10px) scale(.96); filter: blur(4px); max-height: 0; padding-top: 0; padding-bottom: 0; margin-top: -8px; }
+@keyframes vdlToastIn { from { opacity: 0; transform: translateY(18px) scale(.94); filter: blur(6px); max-height: 0; padding-top: 0; padding-bottom: 0; margin-top: -8px; } to { opacity: 1; transform: none; filter: none; max-height: 220px; } }
+@keyframes vdlToastLife { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 .modal { animation: vdModalIn .22s cubic-bezier(.2,.8,.2,1) backwards; }
 @keyframes vdScrimIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes vdModalIn { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: none; } }
@@ -810,15 +824,15 @@ function copyNick(el, nick) {
 }
 
 function toast(text, kind = 'ok') {
-    const map = { ok: ['check', '#2fbf71'], err: ['x', '#e5484d'], info: ['spark', 'var(--acc)'] };
+    const map = { ok: ['check', '#2fbf71'], err: ['x', '#e5484d'], info: ['info', 'var(--acc)'] };
     const [ic, c] = map[kind] || map.ok;
-    const t = U.h(`<div class="toast"><span class="vic" style="--c:${c}">${icon(ic, 13)}</span><span>${U.esc(text)}</span></div>`);
+    const dur = kind === 'err' ? 5000 : 2600;
+    const t = U.h(`<div class="toast" style="--c:${c};--dur:${dur}ms"><span class="ti">${icon(ic, 18)}</span><span>${U.esc(text)}</span></div>`);
     Layer.root().querySelector('.toasts').appendChild(t);
     setTimeout(() => {
-        t.style.transition = 'opacity .3s';
-        t.style.opacity = '0';
-        setTimeout(() => t.remove(), 300);
-    }, kind === 'err' ? 5000 : 2600);
+        t.classList.add('out');
+        setTimeout(() => t.remove(), 420);
+    }, dur);
 }
 
 // новый вид окон «Аналитика» и «Админ-действия» — по желанию (предлагается один раз, выключается в настройках)
@@ -7600,8 +7614,8 @@ const AdmGate = {
     },
     ask() {
         Store.set('admAsked', VERSION);
-        const t = U.h(`<div class="toast" style="flex-direction:column;align-items:stretch;gap:8px;max-width:360px">
-            <div style="display:flex;gap:10px;align-items:center"><span class="vic" style="--c:#f5a524">${icon('lock', 13)}</span><span>Нет доступа к админ-категориям логов</span></div>
+        const t = U.h(`<div class="toast stay" style="--c:#f5a524;flex-direction:column;align-items:stretch;gap:8px;max-width:380px">
+            <div style="display:flex;gap:12px;align-items:center"><span class="ti">${icon('lock', 18)}</span><span>Нет доступа к админ-категориям логов</span></div>
             <div class="sub" style="font-weight:500;font-size:12px;opacity:.8">Скрыть «Админ-действия», а в аналитике «Связи» и «Наказания»? Вернуть можно в настройках.</div>
             <div style="display:flex;gap:6px;justify-content:flex-end"><button class="btn" data-a="keep">Оставить</button><button class="btn pri" data-a="hide">Скрыть</button></div></div>`);
         const done = () => t.remove();
