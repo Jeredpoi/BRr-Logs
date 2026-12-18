@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.131
+// @version      1.2.132
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.131
+// @version      1.2.132
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.131';
+const VERSION = '1.2.132';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -417,7 +417,24 @@ const Layer = {
         // отчёты дорисовываются частями (вкладки, «Загрузить ещё») — красим ники после каждой перерисовки
         const el = this._root.querySelector('.v-root');
         this.fs();
-        new MutationObserver(U.debounce(() => paintNicks(el), 120)).observe(el, { childList: true, subtree: true });
+        // красим только добавленное, а не всё окно при каждой правке — иначе на больших журналах подтормаживает
+        const pend = new Set();
+        const flush = U.debounce(() => {
+            const list = [...pend].filter(n => n.isConnected);
+            pend.clear();
+            list.filter(n => !list.some(m => m !== n && m.contains(n))).forEach(n => paintNicks(n));
+        }, 120);
+        new MutationObserver(ms => {
+            ms.forEach(m =>
+                m.addedNodes.forEach(n => {
+                    const e = n.nodeType === 1 ? n : n.parentElement;
+                    if (e && n.nodeType !== 1 && /^(STYLE|SCRIPT)$/.test(e.tagName)) return;
+                    if (e && !e.closest('.vdl-tip, .vdl-nk')) pend.add(e);
+                })
+            );
+            if (pend.size) flush();
+        }).observe(el, { childList: true, subtree: true });
+        Tip.init(el);
         return this._root;
     },
     el() {
@@ -844,7 +861,34 @@ const LOGS_UI_CSS = `
 .vdl-hours { display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px; align-items: end; height: 70px; padding: 10px 2px 4px; }
 .vdl-hours i { display: block; border-radius: 3px 3px 1px 1px; background: color-mix(in srgb, var(--acc) 70%, transparent); min-height: 3px; }
 .vdl-hours i.z { background: rgba(255,255,255,.07); }
-.vdl-hstat, .vdl-hmap, .vdl-hours i em { display: none; }
+.vdl-hstat, .vdl-hm:not(.vdl-cal-w), .vdl-hours i em { display: none; }
+/* подсказка у клетки/столбика */
+[data-tipbox] { position: relative; }
+.vdl-tip { position: absolute; z-index: 5; pointer-events: none; transform: translate(-50%, calc(-100% - 8px)) scale(.94); transform-origin: 50% 100%; opacity: 0; transition: opacity .12s ease, transform .16s cubic-bezier(.2,.8,.2,1); padding: 6px 10px; border-radius: 9px; background: #1d2029; border: 1px solid rgba(255,255,255,.1); box-shadow: 0 10px 24px -8px rgba(0,0,0,.7); white-space: nowrap; text-align: center; }
+.vdl-tip.on { opacity: 1; transform: translate(-50%, calc(-100% - 8px)); }
+.vdl-tip::after { content: ''; position: absolute; left: calc(50% + var(--ax, 0px)); top: 100%; margin-left: -5px; border: 5px solid transparent; border-top-color: #1d2029; }
+.vdl-tip small { display: block; font-size: 10.5px; color: var(--tx-3); }
+.vdl-tip b { display: block; font-size: 13px; color: var(--tx); font-weight: 700; margin-top: 1px; }
+[data-tip] { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+/* шкала: 4 ступени */
+.vdl-hm .l1 { --a: .28; } .vdl-hm .l2 { --a: .5; } .vdl-hm .l3 { --a: .74; } .vdl-hm .l4 { --a: 1; }
+.vdl-hm-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 2px 8px; font-size: 11px; color: var(--tx-3); }
+.vdl-hm-h > span:first-child { font-weight: 650; color: var(--tx-2); }
+.vdl-hm-h .lg { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; }
+.vdl-hm-h .lg i { width: 10px; height: 10px; border-radius: 3px; background: color-mix(in srgb, var(--acc) calc(var(--a) * 100%), rgba(255,255,255,.05)); }
+.vdl-hm-h .lg i:first-child { margin-left: 3px; } .vdl-hm-h .lg i:last-child { margin-right: 3px; }
+/* календарь по дням */
+.vdl-cal-card { padding-bottom: 10px; }
+.vdl-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; padding: 0 2px; max-width: 620px; }
+.vdl-cal .wd { font-size: 10.5px; color: var(--tx-3); text-align: center; padding-bottom: 2px; }
+.vdl-cal .pad { display: block; }
+.vdl-cal i { position: relative; display: flex; align-items: center; justify-content: center; height: 34px; border-radius: 8px; font-style: normal; font-size: 12px; font-weight: 600; color: var(--tx-3); background: color-mix(in srgb, var(--acc) calc(var(--a, 0) * 78%), rgba(255,255,255,.04)); transition: transform .14s cubic-bezier(.2,.8,.2,1), box-shadow .14s; }
+.vdl-cal i.l3, .vdl-cal i.l4 { color: #fff; }
+.vdl-cal i.l1, .vdl-cal i.l2 { color: var(--tx); }
+.vdl-cal i { flex-direction: column; line-height: 1; gap: 1px; }
+.vdl-cal i small { font-size: 8.5px; font-weight: 600; opacity: .75; text-transform: uppercase; letter-spacing: .02em; }
+.vdl-cal i:hover, .vdl-cal i.tip-on { transform: scale(1.08); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--acc) 80%, #fff); z-index: 1; }
+@media (max-width: 430px) { .vdl-cal { gap: 3px; } .vdl-cal i { height: 30px; font-size: 11.5px; } }
 .vdl-hours-l { display: grid; grid-template-columns: repeat(4, 1fr) auto; font-size: 10.5px; color: var(--tx-3); padding: 0 2px 8px; }
 .vdl-bar { display: grid; grid-template-columns: minmax(120px, 220px) 1fr minmax(54px, auto); gap: 10px; align-items: center; padding: 6px 2px; font-size: 12.5px; }
 .vdl-bar .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tx-2); }
@@ -1173,11 +1217,19 @@ select.inp:focus { border-color: var(--acc); }
 .vdl-an .vdl-hstat { display: flex; flex-wrap: wrap; gap: 6px 26px; padding: 8px 2px 10px; }
 .vdl-an .vdl-hstat small { display: block; font-size: 10.5px; color: var(--tx-3); }
 .vdl-an .vdl-hstat b { font-size: 14px; }
-.vdl-an .vdl-hmap { display: grid; grid-template-columns: 22px repeat(24, 1fr); gap: 3px; padding: 2px 2px 10px; align-items: center; }
-.vdl-an .vdl-hmap .wd { font-size: 10.5px; color: var(--tx-3); }
-.vdl-an .vdl-hmap i { height: 14px; border-radius: 3px; background: rgba(255,255,255,.045); position: relative; }
-.vdl-an .vdl-hmap i::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--acc); opacity: var(--a); }
-.vdl-an .vdl-hmap .hl { font-size: 10px; color: var(--tx-3); }
+.vdl-an .vdl-hm { display: block; margin-top: 2px; padding-top: 4px; border-top: 1px solid rgba(255,255,255,.05); }
+.vdl-an .vdl-hmap { display: grid; grid-template-columns: 22px repeat(24, minmax(0, 1fr)) 26px; gap: 3px 2px; padding: 0 2px 10px; align-items: center; }
+.vdl-an .vdl-hmap .wd, .vdl-an .vdl-hmap .sm { font-size: 10.5px; color: var(--tx-3); transition: color .12s; }
+.vdl-an .vdl-hmap .sm { text-align: right; font-weight: 600; color: var(--tx-2); }
+.vdl-an .vdl-hmap .sm.z { color: var(--tx-3); opacity: .5; }
+.vdl-an .vdl-hmap i { height: 15px; border-radius: 4px; background: color-mix(in srgb, var(--acc) calc(var(--a, 0) * 100%), rgba(255,255,255,.045)); transition: transform .12s cubic-bezier(.2,.8,.2,1), opacity .15s, box-shadow .12s; }
+.vdl-an .vdl-hmap i.l0 { background: rgba(255,255,255,.045); }
+.vdl-an .vdl-hmap .hl { font-size: 10px; color: var(--tx-3); transition: color .12s; }
+/* наведение: подсвечены строка и столбец, остальное приглушено */
+.vdl-an .vdl-hmap.tipping i { opacity: .45; }
+.vdl-an .vdl-hmap.tipping[data-r="0"] [data-r="0"], .vdl-an .vdl-hmap.tipping[data-r="1"] [data-r="1"], .vdl-an .vdl-hmap.tipping[data-r="2"] [data-r="2"], .vdl-an .vdl-hmap.tipping[data-r="3"] [data-r="3"], .vdl-an .vdl-hmap.tipping[data-r="4"] [data-r="4"], .vdl-an .vdl-hmap.tipping[data-r="5"] [data-r="5"], .vdl-an .vdl-hmap.tipping[data-r="6"] [data-r="6"] { opacity: 1; color: var(--tx); }
+.vdl-an .vdl-hmap i.tip-on { opacity: 1; transform: scale(1.25); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--acc) 80%, #fff); position: relative; z-index: 1; }
+@media (max-width: 430px) { .vdl-an .vdl-hmap { grid-template-columns: 18px repeat(24, minmax(0, 1fr)) 22px; gap: 3px 1.5px; } .vdl-an .vdl-hmap i { height: 13px; border-radius: 3px; } }
 .vdl-an [data-l="hrs"] > .sub { display: none; }
 
 /* трейд: статус и пометки одной группой */
@@ -1194,6 +1246,18 @@ select.inp:focus { border-color: var(--acc); }
 @keyframes vdlGrowY { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 .vdl-an .btn, .vdl-an .seg button, .vdl-an .vdl-chip { transition: transform .1s, background-color .15s, color .15s; }
 .vdl-an .btn:active, .vdl-an .seg button:active, .vdl-an .vdl-chip:active { transform: scale(.96); }
+.vdl-an .vdl-hours i.tip-on { filter: brightness(1.35); }
+.vdl-an .vdl-hours:has(i.tip-on) i.pk:not(.tip-on) em { visibility: hidden; }
+.vdl-an .vdl-hours i.tip-on em { visibility: visible; }
+/* плавность: вкладка появляется мягко, прокрутка не «утягивает» страницу под окном */
+@keyframes vdlTab { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.vdl-an :is([data-tab], [data-at]):not([hidden]) { animation: vdlTab .22s cubic-bezier(.2,.8,.2,1) both; }
+.modal .pane { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+@media (pointer: coarse) {
+  /* размытие под закреплёнными вкладками на телефоне дёргает прокрутку */
+  .vdl-an .vdl-tabs { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgb(17,18,24); }
+  .vdl-an .card > .vdl-row, .vdl-an .card > .vdl-bar, .vdl-an .card > .vdl-op { animation-duration: .2s; }
+}
 @media (prefers-reduced-motion: reduce) { .vdl-an * { animation: none !important; transition: none !important; } }
 /* периоды на телефоне: ряды заполняются ровно, без одинокой кнопки сбоку */
 @media (max-width: 700px) {
@@ -2417,8 +2481,11 @@ function tabScroll(root, tabsEl, from, to, sw, sel) {
         if (pane.scrollTop > lim) pane.scrollTop = Math.max(0, lim);
     }
 }
-function hoursHtml(times, local) {
+function hoursHtml(times, local, unit) {
     const hr = local ? t => new Date(t).getHours() : mskHour, tz = local ? '' : ' МСК';
+    const un = unit || ['запись', 'записи', 'записей'];
+    const cnt = n => `${n} ${plural(n, un[0], un[1], un[2])}`;
+    const hh = h => String(h).padStart(2, '0');
     const hrs = Array(24).fill(0);
     times.forEach(t => t && hrs[hr(t)]++);
     const max = Math.max(...hrs);
@@ -2431,20 +2498,117 @@ function hoursHtml(times, local) {
     const hmax = Math.max(1, ...heat.flat());
     const days = heat.map(r => r.reduce((a, b) => a + b, 0));
     const WD = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+    const WDL = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'];
     const tt = times.filter(Boolean);
     const week = tt.length && Math.max(...tt) - Math.min(...tt) >= 6 * 864e5;
     const dTop = week && days.some(Boolean) ? days.indexOf(Math.max(...days)) : -1;
     const night = hrs.slice(0, 6).reduce((a, b) => a + b, 0);
+    // яркость клетки — 4 ступени, как в легенде
+    const lvl = n => (n ? Math.min(4, Math.ceil((n / hmax) * 4)) : 0);
+    const map = `<div class="vdl-hm"><div class="vdl-hm-h"><span>Дни недели × часы${tz}</span><span class="lg">реже${[1, 2, 3, 4].map(l => `<i class="l${l}"></i>`).join('')}чаще</span></div><div class="vdl-hmap" data-tipbox>${heat
+        .map(
+            (r, d) =>
+                `<span class="wd" data-r="${d}">${WD[d]}</span>${r.map((n, h) => `<i class="l${lvl(n)}" data-r="${d}" data-c="${h}" data-tip="${WDL[d]}, ${hh(h)}:00–${hh(h)}:59${tz}|${cnt(n)}"></i>`).join('')}<span class="sm${days[d] ? '' : ' z'}" data-r="${d}" data-tip="${WDL[d]}|${cnt(days[d])} за период">${days[d]}</span>`
+        )
+        .join('')}<span></span>${[0, 3, 6, 9, 12, 15, 18, 21].map(h => `<span class="hl" data-c="${h}" style="grid-column:${h + 2} / span 3">${hh(h)}</span>`).join('')}<span></span></div></div>`;
     const new2 = total
-        ? `<div class="vdl-hstat">${peak >= 0 ? `<span><small>Пик</small><b>${String(peak).padStart(2, '0')}:00–${String(peak).padStart(2, '0')}:59</b></span>` : ''}${dTop >= 0 ? `<span><small>Чаще по дням</small><b>${WD[dTop]}</b></span>` : ''}<span><small>Ночью (00–06)</small><b>${Math.round((night / total) * 100)}%</b></span><span><small>Всего</small><b>${total}</b></span></div>
-           ${week ? '' : '<!--'}<div class="vdl-hmap">${heat.map((r, d) => `<span class="wd">${WD[d]}</span>${r.map((n, h) => `<i style="--a:${n ? (0.18 + 0.82 * (n / hmax)).toFixed(2) : 0}" title="${WD[d]}, ${h}:00–${h}:59${tz} — ${n}"></i>`).join('')}`).join('')}<span></span>${[0, 3, 6, 9, 12, 15, 18, 21].map(h => `<span class="hl" style="grid-column:${h + 2} / span 3">${String(h).padStart(2, '0')}</span>`).join('')}</div>${week ? '' : '-->'}`
+        ? `<div class="vdl-hstat">${peak >= 0 ? `<span><small>Пик</small><b>${hh(peak)}:00–${hh(peak)}:59</b></span>` : ''}${dTop >= 0 ? `<span><small>Чаще по дням</small><b>${WD[dTop]}</b></span>` : ''}<span><small>Ночью (00–06)</small><b>${Math.round((night / total) * 100)}%</b></span><span><small>Всего</small><b>${total}</b></span></div>${week ? map : ''}`
         : '';
     return {
         peak,
-        html: `<div class="vdl-hours">${hrs.map((n, h) => `<i tabindex="-1" class="${n ? '' : 'z'}${h === peak ? ' pk' : ''}" style="height:${max ? Math.max(6, Math.round((n / max) * 100)) : 6}%" title="${h}:00–${h}:59${tz} — ${n}">${n ? `<em>${n}</em>` : ''}</i>`).join('')}</div>
+        html: `<div class="vdl-hours" data-tipbox>${hrs.map((n, h) => `<i tabindex="-1" class="${n ? '' : 'z'}${h === peak ? ' pk' : ''}" style="height:${max ? Math.max(6, Math.round((n / max) * 100)) : 6}%" data-tip="${hh(h)}:00–${hh(h)}:59${tz}|${cnt(n)}">${n ? `<em>${n}</em>` : ''}</i>`).join('')}</div>
                <div class="vdl-hours-l"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>${new2}`
     };
 }
+
+// календарь по дням: строки — недели, столбцы — Пн…Вс; days — ['ГГГГ-ММ-ДД'], per — Map(день → число)
+function calHtml(days, per, unit) {
+    if (days.length < 2) return '';
+    const MON = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+    const WDL = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'];
+    const dow = k => (new Date(k + 'T12:00:00Z').getUTCDay() + 6) % 7;
+    const max = Math.max(1, ...days.map(k => per.get(k) || 0));
+    const lvl = n => (n ? Math.min(4, Math.ceil((n / max) * 4)) : 0);
+    const cells = Array(dow(days[0])).fill('<b class="pad"></b>');
+    days.forEach((k, i) => {
+        const [, m, dd] = k.split('-').map(Number);
+        const n = per.get(k) || 0;
+        const mon = i === 0 || dd === 1 ? `<small>${MON[m - 1]}</small>` : '';
+        cells.push(`<i class="l${lvl(n)}" data-tip="${WDL[dow(k)]}, ${dd} ${MON[m - 1]}|${n} ${plural(n, unit[0], unit[1], unit[2])}"><span>${dd}</span>${mon}</i>`);
+    });
+    return `<div class="vdl-hm vdl-cal-w"><div class="vdl-hm-h"><span>Календарь</span><span class="lg">меньше${[1, 2, 3, 4].map(l => `<i class="l${l}"></i>`).join('')}больше</span></div><div class="vdl-cal" data-tipbox>${['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map(w => `<span class="wd">${w}</span>`).join('')}${cells.join('')}</div></div>`;
+}
+
+// подсказка у клетки/столбика: наведение мышью или касание; [data-tip]="заголовок|значение" внутри [data-tipbox]
+const Tip = {
+    init(root) {
+        if (root.__tip) return;
+        root.__tip = 1;
+        const hide = () => this.hide();
+        const show = el => {
+            const box = el.closest('[data-tipbox]');
+            if (!box) return;
+            let tip = box.querySelector(':scope > .vdl-tip');
+            if (this.box && this.box !== box) this.hide();
+            if (!tip) {
+                tip = document.createElement('div');
+                tip.className = 'vdl-tip';
+                tip.innerHTML = '<small></small><b></b>';
+                box.appendChild(tip);
+            }
+            const [t, v] = String(el.dataset.tip).split('|');
+            tip.firstChild.textContent = t;
+            tip.lastChild.textContent = v || '';
+            // координаты внутри box (одинаково при масштабе окна)
+            let x = 0, y = 0, n = el;
+            while (n && n !== box) {
+                x += n.offsetLeft;
+                y += n.offsetTop;
+                n = n.offsetParent;
+                if (n && !box.contains(n)) break;
+            }
+            if (n !== box) {
+                const br = box.getBoundingClientRect(), er = el.getBoundingClientRect();
+                x = er.left - br.left;
+                y = er.top - br.top;
+            }
+            const w = tip.offsetWidth, bw = box.clientWidth;
+            const cx = Math.max(w / 2, Math.min(bw - w / 2, x + el.offsetWidth / 2));
+            tip.style.left = cx + 'px';
+            tip.style.top = y + 'px';
+            tip.style.setProperty('--ax', x + el.offsetWidth / 2 - cx + 'px');
+            tip.classList.add('on');
+            if (this.el && this.el !== el) this.el.classList.remove('tip-on');
+            el.classList.add('tip-on');
+            box.classList.add('tipping');
+            box.dataset.r = el.dataset.r || '';
+            box.dataset.c = el.dataset.c || '';
+            this.box = box;
+            this.el = el;
+        };
+        root.addEventListener('pointerover', e => {
+            if (e.pointerType === 'touch') return;
+            const el = e.target.closest && e.target.closest('[data-tip]');
+            if (el) show(el);
+            else if (this.box && !(e.target.closest && e.target.closest('[data-tipbox]'))) hide();
+        });
+        root.addEventListener('pointerleave', e => e.target === this.box && hide(), true);
+        root.addEventListener('click', e => {
+            const el = e.target.closest && e.target.closest('[data-tip]');
+            if (el) show(el);
+            else if (this.box) hide();
+        });
+        root.addEventListener('scroll', hide, { capture: true, passive: true });
+    },
+    hide() {
+        if (!this.box) return;
+        const tip = this.box.querySelector(':scope > .vdl-tip');
+        if (tip) tip.classList.remove('on');
+        this.box.classList.remove('tipping');
+        if (this.el) this.el.classList.remove('tip-on');
+        this.box = this.el = null;
+    }
+};
 
 // длительность между временами
 function durHM(ms) {
@@ -2823,7 +2987,7 @@ const Panel = {
                 : '<div class="vdl-row"><div class="main sub">Нет подключений за период</div></div>';
             // часы активности по входам (если входов нет — по всем записям)
             const starts = rows.filter(r => /подключ/i.test(r.transaction_desc || '')).map(r => new Date(r.time).getTime());
-            const H = hoursHtml(starts.length ? starts : rows.map(r => new Date(r.time).getTime()));
+            const H = hoursHtml(starts.length ? starts : rows.map(r => new Date(r.time).getTime()), false, starts.length ? ['вход', 'входа', 'входов'] : null);
             this.report.peak = H.peak;
             if (!rows.length) o.querySelector('[data-l="hrs"]').closest('.sec').hidden = true;
             o.querySelector('[data-l="hrs"]').innerHTML = rows.length
@@ -4966,7 +5130,8 @@ const AdminView = {
             });
         });
         const targets = [...tg.values()].sort((x, y) => y.n - x.n || y.last - x.last);
-        const H = hoursHtml(own.map(r => new Date(r.time).getTime()));
+        const ACT = ['действие', 'действия', 'действий'];
+        const H = hoursHtml(own.map(r => new Date(r.time).getTime()), false, ACT);
         const fmtDay = s => s.split('-').reverse().slice(0, 2).join('.');
         const ru = s => s.split('-').reverse().join('.');
         const wd = k => ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'][new Date(k + 'T12:00:00Z').getUTCDay()];
@@ -5018,7 +5183,7 @@ const AdminView = {
           </div>
           <div data-at="day" hidden>
             ${own.length ? `<div class="sec"><h4>Часы активности</h4><div class="card">${H.html}<div class="sub" style="padding:0 2px 8px">Чаще всего — ${String(H.peak).padStart(2, '0')}:00–${String(H.peak).padStart(2, '0')}:59 МСК</div></div></div>` : ''}
-            <div class="sec"><h4>По дням</h4><div class="card">${days
+            <div class="sec"><h4>По дням</h4>${days.length > 1 ? `<div class="card vdl-cal-card">${calHtml(days, perDay, ACT)}</div>` : ''}<div class="card">${days
                 .slice()
                 .reverse()
                 .map(k => `<div class="vdl-bar"><span class="nm">${fmtDay(k)} ${wd(k)}</span><span class="tr"><b style="width:${perDay.get(k) ? Math.max(3, Math.round((perDay.get(k) / dmax) * 100)) : 0}%"></b></span><span class="n${perDay.get(k) ? '' : ' muted'}">${perDay.get(k)}</span></div>`)
