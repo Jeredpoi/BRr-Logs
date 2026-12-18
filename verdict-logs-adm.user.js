@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.135
+// @version      1.2.136
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды) и подсчёт админ-действий за период, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.135
+// @version      1.2.136
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды) и подсчёт админ-действий за период, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.135';
+const VERSION = '1.2.136';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -437,6 +437,7 @@ const Layer = {
             if (pend.size) flush();
         }).observe(el, { childList: true, subtree: true });
         Tip.init(el);
+        Fold.init(el);
         return this._root;
     },
     el() {
@@ -856,13 +857,178 @@ const LOGS_UI_CSS = `
 .vdl-period[hidden] { display: none; }
 .vdl-period input[type=date] { width: 140px; height: 32px; color-scheme: dark; }
 .vdl-form .inp { flex: 1 1 220px; height: 36px; }
-.vdl-prog { font-size: 12px; color: var(--tx-3); margin: 6px 0 10px; min-height: 16px; }
-.vdl-prog .pl { font-weight: 600; color: var(--acc); background: linear-gradient(90deg, var(--acc) 0%, var(--acc) 35%, color-mix(in srgb, var(--acc) 45%, #fff) 50%, var(--acc) 65%, var(--acc) 100%) 0 0 / 250% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: vdlShim 3.2s ease-in-out infinite; }
-.vdl-prog b { font-weight: 600; color: var(--tx-2); font-variant-numeric: tabular-nums; }
-.vdl-prog .vdl-pdot { display: inline-block; width: 6px; height: 6px; margin: 0 7px 1px 1px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 0 0 color-mix(in srgb, var(--acc) 50%, transparent); animation: vdlPdot 1.8s ease-in-out infinite; }
+/* ===== vdl-prog: строка «что сейчас ищется» =====
+   Состояния (классы на .vdl-prog):
+     on            — активна (ставит скрипт)
+     ind           — счётчика нет → пятно бежит по всей строке
+     (без ind)     — есть счётчик → пятно идёт до доли --p
+     read          — НЕОБЯЗАТЕЛЬНО: «читаю» → без бега, дыхание света под всей строкой
+     done          — НЕОБЯЗАТЕЛЬНО: завершено → один финальный проход света, затем спокойная точка
+   Анимируются только transform / translate / opacity (+ перелив текста, как было). */
+
+.vdl-prog { --orb: 150px; --ok: #3ddc97; /* цвет «успешно завершено» */ font-size: 12px; color: var(--tx-3); margin: 6px 0 10px; min-height: 16px; }
+.vdl-prog:empty { min-height: 0; margin: 0 0 4px; }
+/* overflow: clip — пятно может «уходить» за край строки, не создавая скролла и не вылезая наружу */
+.vdl-prog.on { position: relative; width: fit-content; max-width: 100%; padding: 4px 0; overflow: clip; overflow-clip-margin: 10px; }
+
+/* Дымка: пятно на правом конце широкой дорожки; по X идёт по синусоиде,
+   по «глубине» (размер + прозрачность) — сзади → спереди → сзади */
+.vdl-prog.on::before,
+.vdl-prog.on::after {
+  content: ''; position: absolute; left: 0; top: -4px; bottom: -4px;
+  width: calc(100% + var(--orb) / 2 - 12px);          /* центр пятна доходит до конца строки */
+  pointer-events: none; opacity: 0;
+  background: radial-gradient(closest-side,
+      color-mix(in srgb, var(--acc) 58%, transparent) 0%,
+      color-mix(in srgb, var(--acc) 38%, transparent) 28%,
+      color-mix(in srgb, var(--acc) 16%, transparent) 55%,
+      color-mix(in srgb, var(--acc) 5%, transparent) 80%,
+      transparent 100%) no-repeat right center / var(--orb) 100%;
+  transform-origin: calc(100% - var(--orb) / 2) 50%;
+  will-change: transform, translate, opacity;
+  animation: vdlOrbX 4s cubic-bezier(.37, 0, .63, 1) infinite,
+             vdlOrbZ 4s ease-in-out infinite;
+  transition: width .9s ease;
+}
+.vdl-prog.on::after { animation-delay: 2s; --peak: .6; }
+
+/* Со счётчиком: до центра на доле --p */
+.vdl-prog.on:not(.ind)::before,
+.vdl-prog.on:not(.ind)::after {
+  width: min(calc(100% + var(--orb) / 2 - 12px), max(var(--orb), calc(var(--p, 1) * 100% + var(--orb) / 2)));
+}
+
+@keyframes vdlOrbX { from { translate: calc(-100% + var(--orb) / 2 + 12px) 0; } to { translate: 0 0; } }
+@keyframes vdlOrbZ {
+  0%, 100% { transform: scale(.3, .5); opacity: 0; }
+  50%      { transform: scale(1, 1);   opacity: var(--peak, .95); }
+}
+
+/* «Читаю»: пятно не бежит, а мягко дышит под всей строкой */
+.vdl-prog.on.read::before {
+  width: 100%; translate: none; background-size: 70% 100%; background-position: center;
+  transform-origin: 50% 50%; animation: vdlBreath 3.2s ease-in-out infinite;
+}
+.vdl-prog.on.read::after { display: none; }
+@keyframes vdlBreath {
+  0%, 100% { transform: scale(.85, .7); opacity: 0; }
+  50%      { transform: scale(1.1, 1); opacity: 1; }
+}
+
+/* «Готово»: зелёный свет проходит через всю строку один раз (шире и ярче обычного) */
+.vdl-prog.on.done::before {
+  width: calc(100% + var(--orb) / 2 - 12px); translate: none; --orb: 150px;
+  background-image: radial-gradient(closest-side,
+      color-mix(in srgb, var(--ok) 55%, transparent) 0%,
+      color-mix(in srgb, var(--ok) 32%, transparent) 30%,
+      color-mix(in srgb, var(--ok) 12%, transparent) 58%,
+      color-mix(in srgb, var(--ok) 3%, transparent) 82%, transparent 100%);
+  transform-origin: calc(100% - var(--orb) / 2) 50%;
+  will-change: auto;
+  animation: vdlDoneX 1.5s cubic-bezier(.45, 0, .35, 1) 1 forwards,
+             vdlDoneZ 1.5s ease-in-out 1 forwards;
+}
+.vdl-prog.on.done::after { display: none; }
+@keyframes vdlDoneX { from { translate: calc(-100% + var(--orb) / 2 + 12px) 0; } to { translate: 0 0; } }
+@keyframes vdlDoneZ {
+  0%   { transform: scale(.4, .6);    opacity: 0; }
+  45%  { transform: scale(1.1, 1.15); opacity: 1; }
+  100% { transform: scale(.7, .8);    opacity: 0; }
+}
+
+.vdl-prog .pc { position: relative; z-index: 1; }
+
+/* Появление: текст проступает слева направо, как туман (мягкая маска шириной в строку).
+   Играет один раз, когда строка создаётся; при смене текста и --p не перезапускается. */
+.vdl-prog.on .pc {
+  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 33.3%, transparent 66.6%, transparent 100%);
+          mask-image: linear-gradient(90deg, #000 0, #000 33.3%, transparent 66.6%, transparent 100%);
+  -webkit-mask-size: 300% 100%; mask-size: 300% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+  -webkit-mask-position: 0 0; mask-position: 0 0;
+  animation: vdlFogIn 1.2s cubic-bezier(.3, .1, .3, 1) 1 backwards;
+}
+@keyframes vdlFogIn {
+  from { -webkit-mask-position: 100% 0; mask-position: 100% 0; opacity: 0; transform: translateY(2px); }
+  35%  { opacity: 1; }
+  to   { -webkit-mask-position: 0 0;    mask-position: 0 0;    opacity: 1; transform: none; }
+}
+
+/* «Готово»: постоял ~2,8 с и испарился — тает слева направо, чуть поднимаясь вверх */
+.vdl-prog.on.done .pc {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, transparent 33.3%, #000 66.6%, #000 100%);
+          mask-image: linear-gradient(90deg, transparent 0, transparent 33.3%, #000 66.6%, #000 100%);
+  -webkit-mask-position: 100% 0; mask-position: 100% 0;
+  animation: vdlFogOut 1.6s cubic-bezier(.5, 0, .7, .4) 2.8s 1 forwards;
+}
+@keyframes vdlFogOut {
+  from { -webkit-mask-position: 100% 0; mask-position: 100% 0; opacity: 1; transform: none; }
+  70%  { opacity: .8; }
+  to   { -webkit-mask-position: 0 0;    mask-position: 0 0;    opacity: 0; transform: translateY(-3px); }
+}
+
+/* Весь текст в оттенках акцента: название — чистый акцент, «хвост» и цифры — приглушённый акцент,
+   поэтому серого, не затронутого цветом, в строке нет. По всем кускам идёт один и тот же блик. */
+.vdl-prog .pl, .vdl-prog .rs {
+  background-repeat: no-repeat; background-size: 260% 100%;
+  -webkit-background-clip: text; background-clip: text;
+  animation: vdlShim 3.4s ease-in-out infinite;
+}
+/* в старых браузерах без color-mix текст остаётся обычным цветом, а не невидимым */
+@supports (color: color-mix(in srgb, red, blue)) {
+  .vdl-prog .pl, .vdl-prog .rs { -webkit-text-fill-color: transparent; }
+}
+.vdl-prog .pl {
+  font-weight: 600; color: var(--acc);
+  background-image: linear-gradient(90deg, var(--acc) 0%, var(--acc) 38%,
+      color-mix(in srgb, var(--acc) 35%, #fff) 50%, var(--acc) 62%, var(--acc) 100%);
+}
+.vdl-prog .rs {
+  margin-left: 4px; animation-delay: .35s;
+  background-image: linear-gradient(90deg, var(--rs-c) 0%, var(--rs-c) 38%,
+      color-mix(in srgb, var(--acc) 40%, #fff) 50%, var(--rs-c) 62%, var(--rs-c) 100%);
+}
+.vdl-prog { --rs-c: color-mix(in srgb, var(--acc) 42%, var(--tx-2)); --b-c: color-mix(in srgb, var(--acc) 28%, #fff); }
+.vdl-prog .fr { margin-left: 6px; padding: 1px 6px; border-radius: 6px; font-size: 11px; font-weight: 600;
+  color: var(--acc); background: color-mix(in srgb, var(--acc) 14%, transparent); font-variant-numeric: tabular-nums; }
+.vdl-prog .fr[hidden] { display: none; }
+.vdl-prog b { font-weight: 600; color: var(--b-c); -webkit-text-fill-color: var(--b-c); font-variant-numeric: tabular-nums; }
+
+/* Точка: только opacity + transform */
+.vdl-prog .vdl-pdot { position: relative; display: inline-block; width: 6px; height: 6px; margin: 0 7px 1px 1px; border-radius: 50%;
+  background: var(--acc); animation: vdlPdot 1.8s ease-in-out infinite; }
+.vdl-prog.read .vdl-pdot { animation-duration: 3.6s; }           /* «читаю» — дышит медленнее */
+
+/* Готово: акцент «перетекает» в зелёный волной слева направо, точка хлопает кольцом */
+.vdl-prog.done { --rs-c: color-mix(in srgb, var(--ok) 42%, var(--tx-2)); --b-c: color-mix(in srgb, var(--ok) 28%, #fff); }
+.vdl-prog.done .vdl-pdot { background: var(--ok); animation: vdlPop .8s cubic-bezier(.3, 1.6, .5, 1) 1 forwards; }
+.vdl-prog.done .vdl-pdot::after { content: ''; position: absolute; inset: -1px; border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--ok) 70%, transparent), transparent); opacity: 0; animation: vdlRing 1.3s ease-out 1 forwards; }
+.vdl-prog.done .pl, .vdl-prog.done .rs {
+  background-size: 300% 100%; background-position: 100% 0;
+  animation: vdlWave 1.5s cubic-bezier(.45, 0, .35, 1) 1 forwards;
+}
+.vdl-prog.done .pl { background-image: linear-gradient(90deg, var(--ok), var(--ok) 42%, color-mix(in srgb, var(--ok) 40%, #fff) 50%, var(--acc) 58%, var(--acc)); }
+.vdl-prog.done .rs { background-image: linear-gradient(90deg, var(--rs-c), var(--rs-c) 42%, color-mix(in srgb, var(--ok) 45%, #fff) 50%, color-mix(in srgb, var(--acc) 42%, var(--tx-2)) 58%, color-mix(in srgb, var(--acc) 42%, var(--tx-2))); animation-delay: 0s; }
+.vdl-prog.done .fr { color: var(--ok); background: color-mix(in srgb, var(--ok) 16%, transparent); }
+
 @keyframes vdlShim { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
-@keyframes vdlPdot { 0%, 100% { opacity: .45; box-shadow: 0 0 0 0 color-mix(in srgb, var(--acc) 45%, transparent); } 50% { opacity: 1; box-shadow: 0 0 0 4px transparent; } }
-@media (prefers-reduced-motion: reduce) { .vdl-prog .pl, .vdl-prog .vdl-pdot { animation: none; } }
+@keyframes vdlPdot { 0%, 100% { opacity: .45; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.1); } }
+@keyframes vdlWave { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@keyframes vdlRing { 0% { opacity: .9; transform: scale(1); } 100% { opacity: 0; transform: scale(4); } }
+@keyframes vdlPop  { 0% { opacity: .6; transform: scale(.7); } 60% { opacity: 1; transform: scale(1.6); } 100% { opacity: 1; transform: scale(1); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .vdl-prog.on .pc, .vdl-prog.on.done .pc { animation: none !important; -webkit-mask-image: none; mask-image: none; }
+  .vdl-prog .pl, .vdl-prog .rs, .vdl-prog.done .pl, .vdl-prog.done .rs { animation: none !important; background: none !important; }
+  .vdl-prog .pl { -webkit-text-fill-color: var(--acc); }
+  .vdl-prog .rs { -webkit-text-fill-color: var(--rs-c); }
+  .vdl-prog.done .pl { -webkit-text-fill-color: var(--ok); }
+  .vdl-prog .vdl-pdot { animation: none !important; opacity: 1; transform: none; }
+  .vdl-prog .vdl-pdot::after { display: none; }
+  .vdl-prog.on::before, .vdl-prog.on::after { animation: none !important; transition: none; will-change: auto; translate: none; }
+  .vdl-prog.on::after, .vdl-prog.on.ind::before, .vdl-prog.on.done::before { display: none; }
+  .vdl-prog.on::before { transform: none; opacity: .5; }
+}
 .vdl-sum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
 .vdl-sum .k { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.03); }
 .vdl-sum .k small { display: block; font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--tx-3); }
@@ -1131,7 +1297,6 @@ input[type="checkbox"]:checked::after { transform: rotate(45deg) scale(1); }
 .vdl-btns .btn { height: 28px; font-size: 12px; padding: 0 10px; }
 @media (max-width: 760px) { .vdl-sum { grid-template-columns: repeat(2, 1fr); } .vdl-row { grid-template-columns: 1fr; } .vdl-btns { justify-content: flex-start; } }
 /* правки визуала: пустая строка хода поиска не держит дыру над итогами */
-.vdl-prog:empty { min-height: 0; margin: 0 0 4px; }
 /* итоги: пятая карточка (ID игрока) не уходит одна на новую строку */
 .vdl-sum { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 /* суммы денег — главные числа вкладки «Доходы» */
@@ -2609,6 +2774,40 @@ function calHtml(days, per, unit) {
 }
 
 // подсказка у клетки/столбика: наведение мышью или касание; [data-tip]="заголовок|значение" внутри [data-tipbox]
+// свёрнутые списки («Списком по дням», «Не считается») раскрываются и закрываются плавно по высоте, а не рывком
+const Fold = {
+    init(root) {
+        root.addEventListener('click', e => {
+            const sm = e.target.closest && e.target.closest('summary');
+            const d = sm && sm.parentElement;
+            if (!d || d.tagName !== 'DETAILS' || !d.matches('.vdl-days, .vdl-nocount') || !d.animate) return;
+            if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            e.preventDefault();
+            const closing = d._fa ? d._fold === 'open' : d.open;
+            if (d._fa) d._fa.cancel();
+            const h0 = d.offsetHeight;
+            d.open = true;
+            const h1 = closing ? sm.offsetHeight : d.offsetHeight;
+            d._fold = closing ? 'close' : 'open';
+            d.style.overflow = 'hidden';
+            const ms = Math.round(Math.min(480, 200 + Math.abs(h1 - h0) * 0.3));
+            const a = (d._fa = d.animate([{ height: h0 + 'px' }, { height: h1 + 'px' }], { duration: ms, easing: 'cubic-bezier(.25,.8,.25,1)' }));
+            const body = d.querySelector(':scope > :not(summary)');
+            const ba = body && closing ? body.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-4px)' }], { duration: ms * 0.8, easing: 'ease-in', fill: 'forwards' }) : null;
+            const end = () => {
+                if (ba) ba.cancel();
+                d.style.overflow = '';
+                d._fa = null;
+            };
+            a.onfinish = () => {
+                if (closing) d.open = false;
+                end();
+            };
+            a.oncancel = end;
+        });
+    }
+};
+
 const Tip = {
     init(root) {
         if (root.__tip) return;
@@ -2754,6 +2953,42 @@ function runBtn(scrim, run, label) {
     b.classList.toggle('danger', !!run);
     b.innerHTML = run ? `${icon('x', 14)}Прервать` : `${icon('search', 14)}${U.esc(b.dataset.label)}`;
 }
+// ход поиска во всех окнах: этап мягко переливается цветом акцента, числа ярче, «1 из 5» — заливка подложки
+// по шагам; без счётчика по строке ходит мягкий блик. Разметка одна на весь поиск — анимации не перезапускаются
+function progPaint(el, t) {
+    if (!el) return;
+    if (!t) {
+        el.textContent = '';
+        el.className = 'vdl-prog';
+        return;
+    }
+    const f = /(\d+)\s*(?:\/|из)\s*(\d+)/.exec(t),
+        a = f ? +f[1] : 0,
+        n = f ? +f[2] : 0,
+        ok = n > 1 && a > 0 && a <= n;
+    const m = /^([^:]{2,60}):\s*(.*)$/.exec(t);
+    let lab = m ? m[1] : t,
+        fr = '';
+    const lf = /\s*\((\d+)\s*\/\s*(\d+)\)/.exec(lab);
+    if (lf) {
+        lab = lab.replace(lf[0], '').trim();
+        fr = lf[1] + '/' + lf[2];
+    }
+    if (!el.querySelector('.pc')) el.innerHTML = '<span class="pc"><i class="vdl-pdot"></i><span class="pl"></span><span class="fr"></span><span class="rs"></span></span>';
+    const pl = el.querySelector('.pl'),
+        frEl = el.querySelector('.fr'),
+        rs = el.querySelector('.rs');
+    if (pl.textContent !== lab) pl.textContent = lab;
+    frEl.textContent = fr;
+    frEl.hidden = !fr;
+    rs.innerHTML = m ? U.esc(m[2]).replace(/\d+(?:[\s.,]\d+)*/g, d => `<b>${d}</b>`) : '';
+    el.classList.add('on');
+    el.classList.toggle('ind', !ok);
+    // «Читаю…/Загружаю…» без счётчика — свет не бежит, а мягко дышит под строкой
+    el.classList.toggle('read', !ok && /^(Читаю|Загружаю)/.test(t));
+    if (ok) el.style.setProperty('--p', ((a - 0.5) / n).toFixed(3));
+}
+
 const Panel = {
     // stack — поверх текущего окна (Админ-действия, Боты): закрыл — вернулся к нему
     open(mode, value = '', opts = {}) {
@@ -2847,7 +3082,7 @@ const Panel = {
             if (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.run && this.busy) {
                 this._gen = (this._gen || 0) + 1;
                 runBtn(this.scrim, false, 'Проверить');
-                if (this.scrim) this.scrim.querySelector('.vdl-prog').textContent = '';
+                if (this.scrim) progPaint(this.scrim.querySelector('.vdl-prog'), '');
                 return toast('Проверка прервана', 'info');
             }
             const v = q.value.trim();
@@ -2866,14 +3101,8 @@ const Panel = {
     stale() {
         return this.busy && this._runGen !== this._gen;
     },
-    // «Что ищется: подробности» — название этапа мягко переливается цветом акцента, числа чуть ярче
     prog(t) {
-        if (!this.scrim || this.stale()) return;
-        const el = this.scrim.querySelector('.vdl-prog');
-        if (!t) return void (el.textContent = '');
-        const m = /^([^:]{2,40}):\s*(.*)$/.exec(t),
-            num = x => U.esc(x).replace(/\d+(?:[\s.,]\d+)*/g, d => `<b>${d}</b>`);
-        el.innerHTML = `<i class="vdl-pdot"></i>` + (m ? `<span class="pl">${U.esc(m[1])}</span> ${num(m[2])}` : `<span class="pl">${U.esc(t)}</span>`);
+        if (this.scrim && !this.stale()) progPaint(this.scrim.querySelector('.vdl-prog'), t);
     },
     out(html) {
         if (this.stale()) throw new Error('окно закрыто');
@@ -4976,7 +5205,7 @@ const AdminView = {
                 this._gen = (this._gen || 0) + 1;
                 this.busy = false;
                 runBtn(this.scrim, false, 'Посчитать');
-                this.scrim.querySelector('.vdl-prog').textContent = '';
+                progPaint(this.scrim.querySelector('.vdl-prog'), '');
                 return toast('Подсчёт прерван', 'info');
             }
             const nk = q.value.trim();
@@ -5013,7 +5242,7 @@ const AdminView = {
         if (o) o.innerHTML = `<div class="card" style="padding:14px">${icon('x', 14)} ${U.esc(t)}</div>`;
     },
     prog(t, gen) {
-        if (this.scrim && gen === this._gen) this.scrim.querySelector('.vdl-prog').textContent = t;
+        if (this.scrim && gen === this._gen) progPaint(this.scrim.querySelector('.vdl-prog'), t);
     },
 
     // «17:30» → миллисекунды от начала суток
@@ -7292,6 +7521,7 @@ const TradeView = {
             rows = rows.filter(r => exact.test(String(r.transaction_desc || '')));
             rows.sort((a, b) => new Date(a.time) - new Date(b.time));
             if (this.scrim !== scrim) return;
+            scrim.querySelector('.vdl-prog').className = 'vdl-prog';
             scrim.querySelector('.vdl-prog').textContent = rows.length ? `${rows.length} записей · участники: ${[...new Set(rows.map(r => r.player_name).filter(Boolean))].join(', ')}` : '';
             const box = scrim.querySelector('.vdl-tv');
             box.innerHTML = rows.length
@@ -7303,7 +7533,7 @@ const TradeView = {
                 : '<div class="vdl-tv-row"><span class="ds">По этому номеру трейда записей не нашлось (мог быть давно).</span></div>';
             box.querySelectorAll('.who').forEach(w => copyNick(w, w.textContent.trim()));
         } catch (e) {
-            if (this.scrim === scrim) scrim.querySelector('.vdl-prog').textContent = 'Не загрузилось: ' + e.message;
+            if (this.scrim === scrim) (scrim.querySelector('.vdl-prog').className = 'vdl-prog'), (scrim.querySelector('.vdl-prog').textContent = 'Не загрузилось: ' + e.message);
         }
     }
 };
