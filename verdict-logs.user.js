@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.131
+// @version      1.2.134
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.131
+// @version      1.2.134
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.131';
+const VERSION = '1.2.134';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -417,7 +417,24 @@ const Layer = {
         // отчёты дорисовываются частями (вкладки, «Загрузить ещё») — красим ники после каждой перерисовки
         const el = this._root.querySelector('.v-root');
         this.fs();
-        new MutationObserver(U.debounce(() => paintNicks(el), 120)).observe(el, { childList: true, subtree: true });
+        // красим только добавленное, а не всё окно при каждой правке — иначе на больших журналах подтормаживает
+        const pend = new Set();
+        const flush = U.debounce(() => {
+            const list = [...pend].filter(n => n.isConnected);
+            pend.clear();
+            list.filter(n => !list.some(m => m !== n && m.contains(n))).forEach(n => paintNicks(n));
+        }, 120);
+        new MutationObserver(ms => {
+            ms.forEach(m =>
+                m.addedNodes.forEach(n => {
+                    const e = n.nodeType === 1 ? n : n.parentElement;
+                    if (e && n.nodeType !== 1 && /^(STYLE|SCRIPT)$/.test(e.tagName)) return;
+                    if (e && !e.closest('.vdl-tip, .vdl-nk')) pend.add(e);
+                })
+            );
+            if (pend.size) flush();
+        }).observe(el, { childList: true, subtree: true });
+        Tip.init(el);
         return this._root;
     },
     el() {
@@ -484,6 +501,57 @@ const Layer = {
         el.style.setProperty('--ui-alpha', info.menuGlass ?? 0.4);
     }
 };
+
+// копируемый отчёт: заголовок, короткая сводка «Ключ: значение», разделы с отступом и пунктами в две строки
+// (суть — первой строкой, подробности — второй). Читается в чате, на форуме и в заметках одинаково — без таблиц и выравнивания пробелами
+function copyDoc() {
+    const L = [];
+    const clean = v => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+    const D = {
+        title(t, ...sub) {
+            L.push(clean(t));
+            sub = sub.map(clean).filter(Boolean);
+            if (sub.length) L.push(sub.join(' · '));
+            return D;
+        },
+        sec(name, n) {
+            L.push('', `▸ ${clean(name)}${n != null && n !== '' ? ` (${n})` : ''}`);
+            return D;
+        },
+        kv(k, v) {
+            v = clean(v);
+            if (v) L.push(`${clean(k)}: ${v}`);
+            return D;
+        },
+        item(main, ...detail) {
+            L.push(`• ${clean(main)}`);
+            const d = detail.map(clean).filter(Boolean);
+            if (d.length) L.push(`   ${d.join(' · ')}`);
+            return D;
+        },
+        line(t) {
+            L.push(clean(t));
+            return D;
+        },
+        more(n) {
+            if (n > 0) L.push(`   … и ещё ${n}`);
+            return D;
+        },
+        text() {
+            return L.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+        },
+        copy(what = 'Отчёт') {
+            const t = D.text();
+            const n = t.split('\n').length;
+            return navigator.clipboard.writeText(t).then(
+                () => toast(`${what} скопирован · ${n} ${plural(n, 'строка', 'строки', 'строк')}`),
+                () => toast('Не удалось скопировать', 'err')
+            );
+        }
+    };
+    return D;
+}
+const nowMsk = () => fmtDate(Date.now()) + ' МСК';
 
 // клик по нику копирует его
 // клик по элементу копирует текст (берётся свежий на момент клика — сайт переиспользует ячейки)
@@ -844,7 +912,41 @@ const LOGS_UI_CSS = `
 .vdl-hours { display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px; align-items: end; height: 70px; padding: 10px 2px 4px; }
 .vdl-hours i { display: block; border-radius: 3px 3px 1px 1px; background: color-mix(in srgb, var(--acc) 70%, transparent); min-height: 3px; }
 .vdl-hours i.z { background: rgba(255,255,255,.07); }
-.vdl-hstat, .vdl-hmap, .vdl-hours i em { display: none; }
+.vdl-hstat, .vdl-hm:not(.vdl-cal-w), .vdl-hours i em { display: none; }
+/* подсказка у клетки/столбика */
+[data-tipbox] { position: relative; }
+.vdl-tip { position: absolute; z-index: 5; pointer-events: none; transform: translate(-50%, calc(-100% - 8px)) scale(.94); transform-origin: 50% 100%; opacity: 0; transition: opacity .12s ease, transform .16s cubic-bezier(.2,.8,.2,1); padding: 6px 10px; border-radius: 9px; background: #1d2029; border: 1px solid rgba(255,255,255,.1); box-shadow: 0 10px 24px -8px rgba(0,0,0,.7); white-space: nowrap; text-align: center; }
+.vdl-tip.on { opacity: 1; transform: translate(-50%, calc(-100% - 8px)); }
+.vdl-tip::after { content: ''; position: absolute; left: calc(50% + var(--ax, 0px)); top: 100%; margin-left: -5px; border: 5px solid transparent; border-top-color: #1d2029; }
+.vdl-tip small { display: block; font-size: 10.5px; color: var(--tx-3); }
+.vdl-tip b { display: block; font-size: 13px; color: var(--tx); font-weight: 700; margin-top: 1px; }
+[data-tip] { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+/* шкала: 4 ступени */
+.vdl-hm .l1 { --a: .28; } .vdl-hm .l2 { --a: .5; } .vdl-hm .l3 { --a: .74; } .vdl-hm .l4 { --a: 1; }
+.vdl-hm-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 2px 8px; font-size: 11px; color: var(--tx-3); }
+.vdl-hm-h > span:first-child { font-weight: 650; color: var(--tx-2); }
+.vdl-hm-h .lg { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; }
+.vdl-hm-h .lg i { width: 10px; height: 10px; border-radius: 3px; background: color-mix(in srgb, var(--acc) calc(var(--a) * 100%), rgba(255,255,255,.05)); }
+.vdl-hm-h .lg i:first-child { margin-left: 3px; } .vdl-hm-h .lg i:last-child { margin-right: 3px; }
+/* календарь по дням */
+.vdl-cal-card { padding-bottom: 10px; }
+.vdl-cal-card + .vdl-days { margin-top: 8px; }
+.vdl-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; padding: 0 2px; max-width: 620px; }
+.vdl-cal .wd { font-size: 10.5px; color: var(--tx-3); text-align: center; padding-bottom: 2px; }
+.vdl-cal .pad { display: block; }
+.vdl-cal i { position: relative; display: flex; align-items: center; justify-content: center; height: 24px; border-radius: 8px; font-style: normal; font-size: 12px; font-weight: 600; color: var(--tx-3); background: color-mix(in srgb, var(--acc) calc(var(--a, 0) * 78%), rgba(255,255,255,.04)); transition: transform .14s cubic-bezier(.2,.8,.2,1), box-shadow .14s; }
+.vdl-cal i.l3, .vdl-cal i.l4 { color: #fff; }
+.vdl-cal i.l1, .vdl-cal i.l2 { color: var(--tx); }
+.vdl-cal i { flex-direction: row; line-height: 1; gap: 3px; }
+.vdl-cal i small { font-size: 8.5px; font-weight: 600; opacity: .75; text-transform: uppercase; letter-spacing: .02em; }
+.vdl-cal i:hover, .vdl-cal i.tip-on { transform: scale(1.08); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--acc) 80%, #fff); z-index: 1; }
+@media (max-width: 430px) { .vdl-cal { gap: 3px; } .vdl-cal i { height: 24px; font-size: 11.5px; } .vdl-cal i small { font-size: 7.5px; } }
+.vdl-days > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 10px; font-size: 12.5px; font-weight: 600; color: var(--tx-2); background: rgba(255,255,255,.03); border: 1px solid var(--line); transition: background .15s; }
+.vdl-days > summary::-webkit-details-marker { display: none; }
+.vdl-days > summary:hover { background: rgba(255,255,255,.055); }
+.vdl-days > summary::after { content: ''; margin-left: auto; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg) translate(-2px, -2px); transition: transform .2s; }
+.vdl-days[open] > summary::after { transform: rotate(-135deg) translate(-2px, -2px); }
+.vdl-days[open] > .card { margin-top: 6px; animation: vdlTab .22s cubic-bezier(.2,.8,.2,1) both; }
 .vdl-hours-l { display: grid; grid-template-columns: repeat(4, 1fr) auto; font-size: 10.5px; color: var(--tx-3); padding: 0 2px 8px; }
 .vdl-bar { display: grid; grid-template-columns: minmax(120px, 220px) 1fr minmax(54px, auto); gap: 10px; align-items: center; padding: 6px 2px; font-size: 12.5px; }
 .vdl-bar .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tx-2); }
@@ -914,6 +1016,9 @@ const LOGS_UI_CSS = `
 @media (max-width: 700px) { .vdl-af-row { flex-direction: column; } .vdl-af-per button { flex: 1 0 30%; } }
 .vdl-row.tr-big { box-shadow: inset 3px 0 0 #e5484d; }
 .vdl-catlist .vdl-mrow { gap: 10px; }
+.vdl-per-add { flex-wrap: wrap; gap: 8px; }
+.vdl-per-add .nm { flex: none; }
+.vdl-per-add .inp { height: 32px; }
 .vdl-cmp-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .vdl-cmp-side .seg { flex-wrap: wrap; }
 @media (max-width: 700px) { .vdl-cmp-form { grid-template-columns: 1fr; } }
@@ -1173,11 +1278,19 @@ select.inp:focus { border-color: var(--acc); }
 .vdl-an .vdl-hstat { display: flex; flex-wrap: wrap; gap: 6px 26px; padding: 8px 2px 10px; }
 .vdl-an .vdl-hstat small { display: block; font-size: 10.5px; color: var(--tx-3); }
 .vdl-an .vdl-hstat b { font-size: 14px; }
-.vdl-an .vdl-hmap { display: grid; grid-template-columns: 22px repeat(24, 1fr); gap: 3px; padding: 2px 2px 10px; align-items: center; }
-.vdl-an .vdl-hmap .wd { font-size: 10.5px; color: var(--tx-3); }
-.vdl-an .vdl-hmap i { height: 14px; border-radius: 3px; background: rgba(255,255,255,.045); position: relative; }
-.vdl-an .vdl-hmap i::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--acc); opacity: var(--a); }
-.vdl-an .vdl-hmap .hl { font-size: 10px; color: var(--tx-3); }
+.vdl-an .vdl-hm:not(.vdl-cal-w) { display: block; margin-top: 2px; padding-top: 4px; border-top: 1px solid rgba(255,255,255,.05); }
+.vdl-an .vdl-hmap { display: grid; grid-template-columns: 22px repeat(24, minmax(0, 1fr)) 26px; gap: 3px 2px; padding: 0 2px 10px; align-items: center; }
+.vdl-an .vdl-hmap .wd, .vdl-an .vdl-hmap .sm { font-size: 10.5px; color: var(--tx-3); transition: color .12s; }
+.vdl-an .vdl-hmap .sm { text-align: right; font-weight: 600; color: var(--tx-2); }
+.vdl-an .vdl-hmap .sm.z { color: var(--tx-3); opacity: .5; }
+.vdl-an .vdl-hmap i { height: 15px; border-radius: 4px; background: color-mix(in srgb, var(--acc) calc(var(--a, 0) * 100%), rgba(255,255,255,.045)); transition: transform .12s cubic-bezier(.2,.8,.2,1), opacity .15s, box-shadow .12s; }
+.vdl-an .vdl-hmap i.l0 { background: rgba(255,255,255,.045); }
+.vdl-an .vdl-hmap .hl { font-size: 10px; color: var(--tx-3); transition: color .12s; }
+/* наведение: подсвечены строка и столбец, остальное приглушено */
+.vdl-an .vdl-hmap.tipping i { opacity: .45; }
+.vdl-an .vdl-hmap.tipping[data-r="0"] [data-r="0"], .vdl-an .vdl-hmap.tipping[data-r="1"] [data-r="1"], .vdl-an .vdl-hmap.tipping[data-r="2"] [data-r="2"], .vdl-an .vdl-hmap.tipping[data-r="3"] [data-r="3"], .vdl-an .vdl-hmap.tipping[data-r="4"] [data-r="4"], .vdl-an .vdl-hmap.tipping[data-r="5"] [data-r="5"], .vdl-an .vdl-hmap.tipping[data-r="6"] [data-r="6"] { opacity: 1; color: var(--tx); }
+.vdl-an .vdl-hmap i.tip-on { opacity: 1; transform: scale(1.25); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--acc) 80%, #fff); position: relative; z-index: 1; }
+@media (max-width: 430px) { .vdl-an .vdl-hmap { grid-template-columns: 18px repeat(24, minmax(0, 1fr)) 22px; gap: 3px 1.5px; } .vdl-an .vdl-hmap i { height: 13px; border-radius: 3px; } }
 .vdl-an [data-l="hrs"] > .sub { display: none; }
 
 /* трейд: статус и пометки одной группой */
@@ -1194,6 +1307,18 @@ select.inp:focus { border-color: var(--acc); }
 @keyframes vdlGrowY { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 .vdl-an .btn, .vdl-an .seg button, .vdl-an .vdl-chip { transition: transform .1s, background-color .15s, color .15s; }
 .vdl-an .btn:active, .vdl-an .seg button:active, .vdl-an .vdl-chip:active { transform: scale(.96); }
+.vdl-an .vdl-hours i.tip-on { filter: brightness(1.35); }
+.vdl-an .vdl-hours:has(i.tip-on) i.pk:not(.tip-on) em { visibility: hidden; }
+.vdl-an .vdl-hours i.tip-on em { visibility: visible; }
+/* плавность: вкладка появляется мягко, прокрутка не «утягивает» страницу под окном */
+@keyframes vdlTab { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.vdl-an :is([data-tab], [data-at]):not([hidden]) { animation: vdlTab .22s cubic-bezier(.2,.8,.2,1) both; }
+.modal .pane { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+@media (pointer: coarse) {
+  /* размытие под закреплёнными вкладками на телефоне дёргает прокрутку */
+  .vdl-an .vdl-tabs { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgb(17,18,24); }
+  .vdl-an .card > .vdl-row, .vdl-an .card > .vdl-bar, .vdl-an .card > .vdl-op { animation-duration: .2s; }
+}
 @media (prefers-reduced-motion: reduce) { .vdl-an * { animation: none !important; transition: none !important; } }
 /* периоды на телефоне: ряды заполняются ровно, без одинокой кнопки сбоку */
 @media (max-width: 700px) {
@@ -2417,8 +2542,11 @@ function tabScroll(root, tabsEl, from, to, sw, sel) {
         if (pane.scrollTop > lim) pane.scrollTop = Math.max(0, lim);
     }
 }
-function hoursHtml(times, local) {
+function hoursHtml(times, local, unit) {
     const hr = local ? t => new Date(t).getHours() : mskHour, tz = local ? '' : ' МСК';
+    const un = unit || ['запись', 'записи', 'записей'];
+    const cnt = n => `${n} ${plural(n, un[0], un[1], un[2])}`;
+    const hh = h => String(h).padStart(2, '0');
     const hrs = Array(24).fill(0);
     times.forEach(t => t && hrs[hr(t)]++);
     const max = Math.max(...hrs);
@@ -2431,20 +2559,117 @@ function hoursHtml(times, local) {
     const hmax = Math.max(1, ...heat.flat());
     const days = heat.map(r => r.reduce((a, b) => a + b, 0));
     const WD = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+    const WDL = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'];
     const tt = times.filter(Boolean);
     const week = tt.length && Math.max(...tt) - Math.min(...tt) >= 6 * 864e5;
     const dTop = week && days.some(Boolean) ? days.indexOf(Math.max(...days)) : -1;
     const night = hrs.slice(0, 6).reduce((a, b) => a + b, 0);
+    // яркость клетки — 4 ступени, как в легенде
+    const lvl = n => (n ? Math.min(4, Math.ceil((n / hmax) * 4)) : 0);
+    const map = `<div class="vdl-hm"><div class="vdl-hm-h"><span>Дни недели × часы${tz}</span><span class="lg">реже${[1, 2, 3, 4].map(l => `<i class="l${l}"></i>`).join('')}чаще</span></div><div class="vdl-hmap" data-tipbox>${heat
+        .map(
+            (r, d) =>
+                `<span class="wd" data-r="${d}">${WD[d]}</span>${r.map((n, h) => `<i class="l${lvl(n)}" data-r="${d}" data-c="${h}" data-tip="${WDL[d]}, ${hh(h)}:00–${hh(h)}:59${tz}|${cnt(n)}"></i>`).join('')}<span class="sm${days[d] ? '' : ' z'}" data-r="${d}" data-tip="${WDL[d]}|${cnt(days[d])} за период">${days[d]}</span>`
+        )
+        .join('')}<span></span>${[0, 3, 6, 9, 12, 15, 18, 21].map(h => `<span class="hl" data-c="${h}" style="grid-column:${h + 2} / span 3">${hh(h)}</span>`).join('')}<span></span></div></div>`;
     const new2 = total
-        ? `<div class="vdl-hstat">${peak >= 0 ? `<span><small>Пик</small><b>${String(peak).padStart(2, '0')}:00–${String(peak).padStart(2, '0')}:59</b></span>` : ''}${dTop >= 0 ? `<span><small>Чаще по дням</small><b>${WD[dTop]}</b></span>` : ''}<span><small>Ночью (00–06)</small><b>${Math.round((night / total) * 100)}%</b></span><span><small>Всего</small><b>${total}</b></span></div>
-           ${week ? '' : '<!--'}<div class="vdl-hmap">${heat.map((r, d) => `<span class="wd">${WD[d]}</span>${r.map((n, h) => `<i style="--a:${n ? (0.18 + 0.82 * (n / hmax)).toFixed(2) : 0}" title="${WD[d]}, ${h}:00–${h}:59${tz} — ${n}"></i>`).join('')}`).join('')}<span></span>${[0, 3, 6, 9, 12, 15, 18, 21].map(h => `<span class="hl" style="grid-column:${h + 2} / span 3">${String(h).padStart(2, '0')}</span>`).join('')}</div>${week ? '' : '-->'}`
+        ? `<div class="vdl-hstat">${peak >= 0 ? `<span><small>Пик</small><b>${hh(peak)}:00–${hh(peak)}:59</b></span>` : ''}${dTop >= 0 ? `<span><small>Чаще по дням</small><b>${WD[dTop]}</b></span>` : ''}<span><small>Ночью (00–06)</small><b>${Math.round((night / total) * 100)}%</b></span><span><small>Всего</small><b>${total}</b></span></div>${week ? map : ''}`
         : '';
     return {
         peak,
-        html: `<div class="vdl-hours">${hrs.map((n, h) => `<i tabindex="-1" class="${n ? '' : 'z'}${h === peak ? ' pk' : ''}" style="height:${max ? Math.max(6, Math.round((n / max) * 100)) : 6}%" title="${h}:00–${h}:59${tz} — ${n}">${n ? `<em>${n}</em>` : ''}</i>`).join('')}</div>
+        html: `<div class="vdl-hours" data-tipbox>${hrs.map((n, h) => `<i tabindex="-1" class="${n ? '' : 'z'}${h === peak ? ' pk' : ''}" style="height:${max ? Math.max(6, Math.round((n / max) * 100)) : 6}%" data-tip="${hh(h)}:00–${hh(h)}:59${tz}|${cnt(n)}">${n ? `<em>${n}</em>` : ''}</i>`).join('')}</div>
                <div class="vdl-hours-l"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>${new2}`
     };
 }
+
+// календарь по дням: строки — недели, столбцы — Пн…Вс; days — ['ГГГГ-ММ-ДД'], per — Map(день → число)
+function calHtml(days, per, unit) {
+    if (days.length < 2) return '';
+    const MON = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+    const WDL = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'];
+    const dow = k => (new Date(k + 'T12:00:00Z').getUTCDay() + 6) % 7;
+    const max = Math.max(1, ...days.map(k => per.get(k) || 0));
+    const lvl = n => (n ? Math.min(4, Math.ceil((n / max) * 4)) : 0);
+    const cells = Array(dow(days[0])).fill('<b class="pad"></b>');
+    days.forEach((k, i) => {
+        const [, m, dd] = k.split('-').map(Number);
+        const n = per.get(k) || 0;
+        const mon = i === 0 || dd === 1 ? `<small>${MON[m - 1]}</small>` : '';
+        cells.push(`<i class="l${lvl(n)}" data-tip="${WDL[dow(k)]}, ${dd} ${MON[m - 1]}|${n} ${plural(n, unit[0], unit[1], unit[2])}"><span>${dd}</span>${mon}</i>`);
+    });
+    return `<div class="vdl-hm vdl-cal-w"><div class="vdl-hm-h"><span>Календарь</span><span class="lg">меньше${[1, 2, 3, 4].map(l => `<i class="l${l}"></i>`).join('')}больше</span></div><div class="vdl-cal" data-tipbox>${['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map(w => `<span class="wd">${w}</span>`).join('')}${cells.join('')}</div></div>`;
+}
+
+// подсказка у клетки/столбика: наведение мышью или касание; [data-tip]="заголовок|значение" внутри [data-tipbox]
+const Tip = {
+    init(root) {
+        if (root.__tip) return;
+        root.__tip = 1;
+        const hide = () => this.hide();
+        const show = el => {
+            const box = el.closest('[data-tipbox]');
+            if (!box) return;
+            let tip = box.querySelector(':scope > .vdl-tip');
+            if (this.box && this.box !== box) this.hide();
+            if (!tip) {
+                tip = document.createElement('div');
+                tip.className = 'vdl-tip';
+                tip.innerHTML = '<small></small><b></b>';
+                box.appendChild(tip);
+            }
+            const [t, v] = String(el.dataset.tip).split('|');
+            tip.firstChild.textContent = t;
+            tip.lastChild.textContent = v || '';
+            // координаты внутри box (одинаково при масштабе окна)
+            let x = 0, y = 0, n = el;
+            while (n && n !== box) {
+                x += n.offsetLeft;
+                y += n.offsetTop;
+                n = n.offsetParent;
+                if (n && !box.contains(n)) break;
+            }
+            if (n !== box) {
+                const br = box.getBoundingClientRect(), er = el.getBoundingClientRect();
+                x = er.left - br.left;
+                y = er.top - br.top;
+            }
+            const w = tip.offsetWidth, bw = box.clientWidth;
+            const cx = Math.max(w / 2, Math.min(bw - w / 2, x + el.offsetWidth / 2));
+            tip.style.left = cx + 'px';
+            tip.style.top = y + 'px';
+            tip.style.setProperty('--ax', x + el.offsetWidth / 2 - cx + 'px');
+            tip.classList.add('on');
+            if (this.el && this.el !== el) this.el.classList.remove('tip-on');
+            el.classList.add('tip-on');
+            box.classList.add('tipping');
+            box.dataset.r = el.dataset.r || '';
+            box.dataset.c = el.dataset.c || '';
+            this.box = box;
+            this.el = el;
+        };
+        root.addEventListener('pointerover', e => {
+            if (e.pointerType === 'touch') return;
+            const el = e.target.closest && e.target.closest('[data-tip]');
+            if (el) show(el);
+            else if (this.box && !(e.target.closest && e.target.closest('[data-tipbox]'))) hide();
+        });
+        root.addEventListener('pointerleave', e => e.target === this.box && hide(), true);
+        root.addEventListener('click', e => {
+            const el = e.target.closest && e.target.closest('[data-tip]');
+            if (el) show(el);
+            else if (this.box) hide();
+        });
+        root.addEventListener('scroll', hide, { capture: true, passive: true });
+    },
+    hide() {
+        if (!this.box) return;
+        const tip = this.box.querySelector(':scope > .vdl-tip');
+        if (tip) tip.classList.remove('on');
+        this.box.classList.remove('tipping');
+        if (this.el) this.el.classList.remove('tip-on');
+        this.box = this.el = null;
+    }
+};
 
 // длительность между временами
 function durHM(ms) {
@@ -2823,7 +3048,7 @@ const Panel = {
                 : '<div class="vdl-row"><div class="main sub">Нет подключений за период</div></div>';
             // часы активности по входам (если входов нет — по всем записям)
             const starts = rows.filter(r => /подключ/i.test(r.transaction_desc || '')).map(r => new Date(r.time).getTime());
-            const H = hoursHtml(starts.length ? starts : rows.map(r => new Date(r.time).getTime()));
+            const H = hoursHtml(starts.length ? starts : rows.map(r => new Date(r.time).getTime()), false, starts.length ? ['вход', 'входа', 'входов'] : null);
             this.report.peak = H.peak;
             if (!rows.length) o.querySelector('[data-l="hrs"]').closest('.sec').hidden = true;
             o.querySelector('[data-l="hrs"]').innerHTML = rows.length
@@ -4259,66 +4484,144 @@ const Panel = {
         });
     },
     secText(sec) {
-        const T = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
+        // текст элемента: метки и значки не слипаются с соседним текстом («5.6.80.45 · 3 входа · основной»); кнопки и скрытое — мимо
+        const T = el => {
+            if (!el) return '';
+            const parts = [];
+            const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+                acceptNode: n => {
+                    const pe = n.parentElement,
+                        hid = pe && pe.closest('[hidden]');
+                    return !pe || pe.closest('button, svg, .vdl-cp') || (hid && el.contains(hid)) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+                }
+            });
+            let out = '',
+                prevEl = null;
+            while (w.nextNode()) {
+                const n = w.currentNode,
+                    raw = n.nodeValue;
+                if (!raw.trim()) {
+                    if (out && !/\s$/.test(out)) out += ' ';
+                    continue;
+                }
+                const pe = n.parentElement;
+                if (out && prevEl && pe !== prevEl && !/\s$/.test(out) && !/^\s/.test(raw)) {
+                    const nk = pe.closest('.vdl-nk') || prevEl.closest('.vdl-nk');
+                    const punct = /[(\[«"'/:,.·—–\-+−№#]$/.test(out) || /^[)\]»"',.:;!?·—–\-%]/.test(raw);
+                    out += nk || punct ? '' : ' · ';
+                }
+                out += raw;
+                prevEl = pe;
+                parts.push(raw);
+            }
+            return out.replace(/\s+/g, ' ').replace(/( · )+/g, ' · ').trim();
+        };
         const r = this.report || {};
-        const L = [`${r.nick ? 'Игрок ' + r.nick + ' — ' : ''}${T(sec.querySelector('h4'))}`];
+        const h = T(sec.querySelector('h4'));
+        const D = copyDoc().title(`${h}${r.nick ? ' — ' + r.nick : ''}`, `сервер ${Api.server()}`, r.days && !/\bза\s/.test(h) ? `за ${Period.label(r.days)}` : '');
         const vis = el => !el.closest('[hidden]') && !el.closest('.vdl-dd-pop');
+        // часы активности: сводка, дни недели и часы с записями
+        const hrs = sec.querySelector('.vdl-hours');
+        if (hrs && vis(hrs)) {
+            D.line('');
+            sec.querySelectorAll('.vdl-hstat > span').forEach(x => D.kv(T(x.querySelector('small')), T(x.querySelector('b'))));
+            const wd = [...sec.querySelectorAll('.vdl-hmap .wd')].map(w => `${T(w)} ${T(sec.querySelector(`.vdl-hmap .sm[data-r="${w.dataset.r}"]`))}`);
+            if (wd.length) D.sec('По дням недели').line(wd.join(' · '));
+            const hs = [...hrs.querySelectorAll('i[data-tip]')].map(i => i.dataset.tip.split('|')).filter(([, v]) => !/^0\D/.test(v));
+            if (hs.length) {
+                D.sec('По часам');
+                hs.forEach(([h, v]) => D.line(`${h.replace(/:00–\d\d:59/, ':00').replace(' МСК', '')} — ${v}`));
+            }
+            return D.text();
+        }
+        let first = true,
+            wait = false;
         sec.querySelectorAll('.vdl-sus-h h4, .vdl-sus-r, .vdl-row, .vdl-bar').forEach(el => {
             if (!vis(el)) return;
-            if (el.matches('.vdl-sus-h h4')) return L.push('', T(el) + ':');
-            if (el.matches('.vdl-bar')) return L.push(`• ${T(el.querySelector('.nm'))}: ${T(el.querySelector('.n'))}`);
+            if (first) D.line(''), (first = false);
+            if (el.matches('.vdl-sus-h h4')) return D.sec(T(el));
+            if (el.matches('.vdl-bar')) return D.kv(T(el.querySelector('.nm')), T(el.querySelector('.n')));
             if (el.matches('.vdl-sus-r')) {
                 const meta = [...el.querySelectorAll('.m > span')].map(T).filter(Boolean).join(' · ');
-                el.querySelectorAll(':scope > .vdl-ctx .c').forEach(c => c.compareDocumentPosition(el.querySelector('.vdl-desc')) & 4 && L.push('    ' + T(c)));
-                L.push(`• ${meta}: ${T(el.querySelector('.vdl-desc'))}`);
-                el.querySelectorAll(':scope > .vdl-ctx .c').forEach(c => c.compareDocumentPosition(el.querySelector('.vdl-desc')) & 2 && L.push('    ' + T(c)));
+                const desc = el.querySelector('.vdl-desc');
+                const ctx = [...el.querySelectorAll(':scope > .vdl-ctx .c')];
+                ctx.filter(c => c.compareDocumentPosition(desc) & 4).forEach(c => D.line('     ' + T(c)));
+                D.item(T(desc), meta);
+                ctx.filter(c => c.compareDocumentPosition(desc) & 2).forEach(c => D.line('     ' + T(c)));
                 return;
             }
             if (el.closest('.vdl-sus-r')) return;
             const ttl = T(el.querySelector('.ttl')) || T(el.querySelector('.main'));
             const sub = T(el.querySelector('.sub'));
-            L.push(`• ${ttl}${sub && sub !== ttl ? ' — ' + sub : ''}`);
+            if (/^Загружаю/.test(ttl)) return (wait = true);
+            D.item(ttl, sub && sub !== ttl ? sub : '');
         });
-        return L.join('\n');
+        if (wait) D.line('(ещё загружается — скопируй, когда раздел дозагрузится)');
+        return D.text();
     },
     copy() {
         const r = this.report;
         if (!r) return;
-        const L = [];
+        const D = copyDoc();
+        const geo = g => (g ? [g.country, g.city, g.isp].filter(Boolean).join(', ') + (g.host ? ' (хостинг/VPN?)' : '') : '');
         if (r.kind === 'nick') {
-            L.push(`Игрок ${r.nick}${r.id ? ` (ID ${r.id})` : ''} — за ${Period.label(r.days)} (сервер ${Api.server()})`);
-            L.push(`IP-адресов: ${r.ips.length}, устройств: ${r.devs.length}`);
-            if (r.plats && r.plats.length) L.push('Платформы: ' + r.plats.join('; '));
-            if (r.ses && r.ses.n) L.push(`Сессий: ${r.ses.n}, в игре ${durHM(r.ses.total)}, в среднем ${durHM(r.ses.avg)}${r.peak >= 0 ? `, чаще всего в ${String(r.peak).padStart(2, '0')}:00 МСК` : ''}`);
-            if (r.money) L.push(`Деньги: пришло ${fmtMoney(r.money.inc)}, ушло ${fmtMoney(r.money.exp)}${Number.isFinite(r.money.b0) ? `, баланс ${fmtNum(r.money.b0)} → ${fmtNum(r.money.b1)}` : ''}${r.money.capped ? ` (по ${r.money.n} ${Api.order === 'time' ? 'первым' : 'последним'} записям)` : ''}`);
-            if (r.cats && r.cats.length) L.push('Категории: ' + r.cats.join('; '));
-            if (r.trades != null) L.push(`Трейдов: ${r.trades}`);
-            if (r.sus) L.push(`Подозрительных сообщений: ${r.sus}`);
-            if (r.ac != null) L.push(`Античит: ${r.ac ? `${r.ac} ${plural(r.ac, 'срабатывание', 'срабатывания', 'срабатываний')}` : 'не срабатывал'}`);
-            if (r.pun) L.push(`Наказания: ${r.pun.length ? r.pun.join('; ') : 'нет'}`);
-            if (r.links && r.links.length) L.push('Связанные аккаунты: ' + r.links.join('; '));
-            if (r.ips.length) L.push('', 'IP-адреса:');
-            r.ips.slice(0, 15).forEach(g =>
-                L.push(`• ${g.k} — ${g.n} вх., ${fmtDate(g.first)}–${fmtDate(g.last)}${g.geo ? ` · ${[g.geo.country, g.geo.city, g.geo.isp].filter(Boolean).join(', ')}${g.geo.host ? ' (хостинг/VPN?)' : ''}` : ''}${g.km != null ? ` · ≈${g.km} км от основного` : ''}`)
-            );
-            if (r.related.size) {
-                L.push('', 'Другие аккаунты:');
-                r.related.forEach((list, k) => list.length && L.push(`• ${k}: ${list.join(', ')}`));
+            D.title(`Игрок ${r.nick}${r.id ? ` · ID ${r.id}` : ''}`, `сервер ${Api.server()}`, `за ${Period.label(r.days)}`, `снято ${nowMsk()}`);
+            D.sec('Кратко');
+            D.kv('IP-адресов', r.ips.length).kv('Устройств', r.devs.length);
+            if (r.plats && r.plats.length) D.kv('Платформы', r.plats.join(', '));
+            if (r.ses && r.ses.n) D.kv('Сессий', `${r.ses.n} · в игре ${durHM(r.ses.total)} · в среднем ${durHM(r.ses.avg)}`);
+            if (r.peak >= 0) D.kv('Чаще всего заходит', `${String(r.peak).padStart(2, '0')}:00–${String(r.peak).padStart(2, '0')}:59 МСК`);
+            if (r.trades != null) D.kv('Трейдов', r.trades);
+            if (r.ac != null) D.kv('Античит', r.ac ? `${r.ac} ${plural(r.ac, 'срабатывание', 'срабатывания', 'срабатываний')}` : 'не срабатывал');
+            if (r.sus) D.kv('Подозрительных сообщений', r.sus);
+            if (r.money) {
+                D.sec('Деньги');
+                D.kv('Пришло', fmtMoney(r.money.inc)).kv('Ушло', fmtMoney(r.money.exp));
+                if (Number.isFinite(r.money.b0)) D.kv('Баланс', `${fmtNum(r.money.b0)} → ${fmtNum(r.money.b1)}`);
+                if (r.money.capped) D.line(`(по ${r.money.n} ${Api.order === 'time' ? 'первым' : 'последним'} записям)`);
+            }
+            if (r.pun) {
+                D.sec('Наказания', r.pun.length || '');
+                if (r.pun.length) r.pun.forEach(x => D.item(x));
+                else D.line('нет');
+            }
+            if (r.ips.length) {
+                D.sec('IP-адреса', r.ips.length);
+                r.ips.slice(0, 15).forEach(g => D.item(`${g.k} — ${g.n} ${plural(g.n, 'вход', 'входа', 'входов')}`, `${fmtDate(g.first)} — ${fmtDate(g.last)}`, geo(g.geo), g.km != null ? `≈${g.km} км от основного` : ''));
+                D.more(r.ips.length - 15);
+            }
+            if (r.devs.length) {
+                D.sec('Устройства', r.devs.length);
+                r.devs.slice(0, 10).forEach(g => D.item(`${g.k} — ${g.n} ${plural(g.n, 'вход', 'входа', 'входов')}`, g.first ? `${fmtDate(g.first)} — ${fmtDate(g.last)}` : ''));
+                D.more(r.devs.length - 10);
+            }
+            const rel = [...r.related].filter(([, list]) => list.length);
+            if ((r.links && r.links.length) || rel.length) {
+                D.sec('Связанные аккаунты');
+                (r.links || []).forEach(x => D.item(x));
+                rel.forEach(([k, list]) => D.item(`С ${k}: ${list.join(', ')}`));
+            }
+            if (r.cats && r.cats.length) {
+                D.sec('Записи по категориям');
+                r.cats.forEach(x => D.item(x));
             }
             const susL = (r.susList || []).filter(x => x.kinds.some(k => !ANY.has(k)));
             if (susL.length) {
-                L.push('', `Подозрительные сообщения (${susL.length}):`);
-                susL.slice(0, 80).forEach(x => L.push(`• ${fmtDate(x.r.time)} · ${catName(x.r)} · ${x.kinds.map(k => (SUS.find(y => y.k === k) || {}).name).filter(Boolean).join(', ')}: ${x.text.replace(/\s+/g, ' ').slice(0, 300)}`));
-                if (susL.length > 80) L.push(`… и ещё ${susL.length - 80}`);
+                D.sec('Подозрительные сообщения', susL.length);
+                susL.slice(0, 80).forEach(x => D.item(x.text.replace(/\s+/g, ' ').slice(0, 300), fmtDate(x.r.time), catName(x.r), x.kinds.map(k => (SUS.find(y => y.k === k) || {}).name).filter(Boolean).join(', ')));
+                D.more(susL.length - 80);
             }
         } else if (r.kind === 'ip') {
-            L.push(`IP ${r.ip} — за ${Period.label(r.days)} (сервер ${Api.server()})${r.geo ? ` · ${[r.geo.country, r.geo.city].filter(Boolean).join(', ')} · ${r.geo.isp}` : ''}`);
-            r.nicks.forEach(g => L.push(`• ${g.k} — ${g.n} вх., ${fmtDate(g.first)}–${fmtDate(g.last)}`));
+            D.title(`IP ${r.ip}`, `сервер ${Api.server()}`, `за ${Period.label(r.days)}`, `снято ${nowMsk()}`);
+            if (r.geo) D.sec('Где').line(geo(r.geo));
+            D.sec('Заходили', r.nicks.length);
+            r.nicks.forEach(g => D.item(`${g.k} — ${g.n} ${plural(g.n, 'вход', 'входа', 'входов')}`, `${fmtDate(g.first)} — ${fmtDate(g.last)}`));
+        } else if (r.kind === 'dev') {
+            D.title(`Устройство ${r.dev}`, `сервер ${Api.server()}`, `за ${Period.label(r.days)}`, `снято ${nowMsk()}`);
+            D.sec('Заходили', r.nicks.length);
+            r.nicks.forEach(g => D.item(`${g.k} — ${g.n} ${plural(g.n, 'вход', 'входа', 'входов')}`, g.first ? `${fmtDate(g.first)} — ${fmtDate(g.last)}` : ''));
         }
-        navigator.clipboard.writeText(L.join('\n')).then(
-            () => toast('Отчёт скопирован'),
-            () => toast('Не удалось скопировать', 'err')
-        );
+        D.copy();
     }
 };
 
@@ -4528,19 +4831,49 @@ const AdminView = {
         const [y, m, d] = s.split('-').map(Number);
         return Date.UTC(y, m - 1, d) - 3 * 3600e3;
     },
+    // готовые периоды: встроенные (можно скрыть) и свои «с дня недели по день недели» — из настроек
+    PER_KEYS: [
+        ['today', 'Сегодня'],
+        ['yday', 'Вчера'],
+        ['d7', '7 дней'],
+        ['d30', '30 дней'],
+        ['month', 'Этот месяц'],
+        ['pmonth', 'Прошлый месяц']
+    ],
+    WD: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'],
+    perCfg() {
+        const c = Store.get('admPer', null) || {};
+        return { hide: Array.isArray(c.hide) ? c.hide : [], own: Array.isArray(c.own) ? c.own.filter(x => x && x.f >= 0 && x.f < 7 && x.t >= 0 && x.t < 7) : [] };
+    },
+    // свой период: f, t — дни недели (0 — Пн); cur — текущий (с последнего f по сегодня), иначе последний полный (по последний t)
+    ownRange(x, today = this.mskDay(Date.now())) {
+        const day = k => (new Date(k + 'T12:00:00Z').getUTCDay() + 6) % 7;
+        const shift = (k, n) => new Date(Date.parse(k + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+        const span = (x.t - x.f + 7) % 7;
+        if (x.cur) {
+            const a = shift(today, -((day(today) - x.f + 7) % 7));
+            const b = shift(a, span);
+            return [a, b > today ? today : b];
+        }
+        const b = shift(today, -((day(today) - x.t + 7) % 7));
+        return [shift(b, -span), b];
+    },
+    ownName(x) {
+        return x.name || `${this.WD[x.f]}–${x.cur ? 'сегодня' : this.WD[x.t]}`;
+    },
     presets() {
         const today = this.mskDay(Date.now());
         const [y, m] = today.split('-').map(Number);
         const iso = (yy, mm, dd) => new Date(Date.UTC(yy, mm - 1, dd)).toISOString().slice(0, 10);
         const ago = n => this.mskDay(Date.now() - n * 864e5);
-        return [
-            ['Сегодня', today, today],
-            ['Вчера', ago(1), ago(1)],
-            ['7 дней', ago(6), today],
-            ['30 дней', ago(29), today],
-            ['Этот месяц', iso(y, m, 1), today],
-            ['Прошлый месяц', iso(y, m - 1, 1), iso(y, m, 0)]
-        ];
+        const R = { today: [today, today], yday: [ago(1), ago(1)], d7: [ago(6), today], d30: [ago(29), today], month: [iso(y, m, 1), today], pmonth: [iso(y, m - 1, 1), iso(y, m, 0)] };
+        const c = this.perCfg();
+        const base = this.PER_KEYS.filter(([k]) => !c.hide.includes(k)).map(([k, nm]) => [nm, ...R[k], k]);
+        const own = c.own.map((x, i) => [this.ownName(x), ...this.ownRange(x, today), 'own' + i]);
+        // свои — сразу после «Сегодня»
+        const at = base.length && base[0][3] === 'today' ? 1 : 0;
+        const all = base.slice(0, at).concat(own, base.slice(at));
+        return all.length ? all : [['Сегодня', today, today, 'today']];
     },
 
     open(nick = '') {
@@ -4553,7 +4886,7 @@ const AdminView = {
         this._gen = (this._gen || 0) + 1;
         const last = Store.get('adminLast', {});
         this._day = this.mskDay(Date.now());
-        const P = this.presets();
+        let P = this.presets();
         const scrim = (this.scrim = Layer.add(
             U.h(`<div class="scrim"><div class="modal vdl">
             <div class="m-head"><span class="vic" style="--c:#7a5cff;width:34px;height:34px;border-radius:10px">${icon('lock', 16)}</span>
@@ -4565,7 +4898,7 @@ const AdminView = {
                   <input class="inp vdl-af-nick" data-a="q" placeholder="Ник администратора, например Ivan_Petrov" value="${U.esc(nick || last.nick || '')}">
                   <button class="btn pri" data-a="go">${icon('search', 14)}Посчитать</button>
                 </div>
-                <div class="seg vdl-af-per">${P.map((x, i) => `<button data-p="${i}">${x[0]}</button>`).join('')}<button data-p="custom">Свой период</button></div>
+                <div class="seg vdl-af-per"></div>
                 <div class="vdl-af-custom" hidden>
                   <span class="vdl-af-l">с</span><input class="inp" type="date" data-a="from"><input class="inp vdl-af-t" type="time" data-a="tfrom" title="С какого времени (МСК); пусто — с начала суток">
                   <span class="vdl-af-l">по</span><input class="inp" type="date" data-a="to"><input class="inp vdl-af-t" type="time" data-a="tto" title="По какое время (МСК); пусто — до конца суток">
@@ -4587,10 +4920,10 @@ const AdminView = {
             tto = $('[data-a="tto"]'),
             q = $('[data-a="q"]'),
             custom = $('.vdl-af-custom');
-        // по умолчанию — сегодня
+        // по умолчанию — первый готовый период (обычно «Сегодня»)
         from.value = P[0][1];
         to.value = P[0][2];
-        from.max = to.max = P[0][1];
+        from.max = to.max = this._day;
         // подсвечен готовый период, если даты совпали и время не задано; иначе — «Свой период»
         const mark = () => {
             const hit = !tfrom.value && !tto.value ? P.findIndex(p => p[1] === from.value && p[2] === to.value) : -1;
@@ -4598,8 +4931,16 @@ const AdminView = {
             if (hit < 0) custom.hidden = false;
         };
         [from, to, tfrom, tto].forEach(x => (x.onchange = mark));
-        mark();
-        scrim.querySelectorAll('[data-p]').forEach(b => {
+        // кнопки периодов; после правки в настройках перерисовываются без потери отчёта
+        const per = $('.vdl-af-per');
+        const drawPer = () => {
+            P = this.presets();
+            per.innerHTML = P.map((x, i) => `<button data-p="${i}" title="${x[1] === x[2] ? x[1].split('-').reverse().join('.') : `${x[1].split('-').reverse().join('.')} — ${x[2].split('-').reverse().join('.')}`}">${U.esc(x[0])}</button>`).join('') + '<button data-p="custom">Свой период</button>';
+            bindPer();
+            mark();
+        };
+        this._drawPer = drawPer;
+        const bindPer = () => per.querySelectorAll('[data-p]').forEach(b => {
             b.onclick = () => {
                 if (b.dataset.p === 'custom') {
                     custom.hidden = !custom.hidden;
@@ -4615,6 +4956,7 @@ const AdminView = {
                 if (q.value.trim()) go();
             };
         });
+        drawPer();
         const go = e => {
             if (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.run && this.busy) {
                 this._gen = (this._gen || 0) + 1;
@@ -4966,7 +5308,8 @@ const AdminView = {
             });
         });
         const targets = [...tg.values()].sort((x, y) => y.n - x.n || y.last - x.last);
-        const H = hoursHtml(own.map(r => new Date(r.time).getTime()));
+        const ACT = ['действие', 'действия', 'действий'];
+        const H = hoursHtml(own.map(r => new Date(r.time).getTime()), false, ACT);
         const fmtDay = s => s.split('-').reverse().slice(0, 2).join('.');
         const ru = s => s.split('-').reverse().join('.');
         const wd = k => ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'][new Date(k + 'T12:00:00Z').getUTCDay()];
@@ -5018,11 +5361,11 @@ const AdminView = {
           </div>
           <div data-at="day" hidden>
             ${own.length ? `<div class="sec"><h4>Часы активности</h4><div class="card">${H.html}<div class="sub" style="padding:0 2px 8px">Чаще всего — ${String(H.peak).padStart(2, '0')}:00–${String(H.peak).padStart(2, '0')}:59 МСК</div></div></div>` : ''}
-            <div class="sec"><h4>По дням</h4><div class="card">${days
+            <div class="sec"><h4>По дням</h4>${days.length > 1 ? `<div class="card vdl-cal-card">${calHtml(days, perDay, ACT)}</div><details class="vdl-days"><summary>Списком по дням · ${days.length}</summary>` : ''}<div class="card">${days
                 .slice()
                 .reverse()
                 .map(k => `<div class="vdl-bar"><span class="nm">${fmtDay(k)} ${wd(k)}</span><span class="tr"><b style="width:${perDay.get(k) ? Math.max(3, Math.round((perDay.get(k) / dmax) * 100)) : 0}%"></b></span><span class="n${perDay.get(k) ? '' : ' muted'}">${perDay.get(k)}</span></div>`)
-                .join('')}</div></div>
+                .join('')}</div>${days.length > 1 ? '</details>' : ''}</div>
           </div>
           <div data-at="who" hidden><div class="sec"><h4>Над кем работал</h4><div class="card" data-l="who">${
               targets.length
@@ -5365,35 +5708,35 @@ const AdminView = {
             };
         });
         out.querySelector('[data-a="copy"]').onclick = () => {
-            const L = [`Админ-действия ${nick} · ${a === b ? ru(a) : `${ru(a)} — ${ru(b)}`} (МСК) · сервер ${Api.server()}`, `Всего: ${own.length}, дней с действиями: ${active} из ${days.length}`];
-            cats.filter(g => !g.off).forEach(g => L.push(`• ${nm(g.k)}: ${g.n}`));
-            const evW = own.concat(d.events || []).filter(viol);
-            const evT = evW;
+            const D = copyDoc().title(`Админ-действия — ${nick}`, a === b ? ru(a) : `${ru(a)} — ${ru(b)}`, d.ta || d.tb ? `${d.ta || '00:00'}–${d.tb || '23:59'}` : '', 'время МСК', `сервер ${Api.server()}`);
+            D.sec('Итого');
+            D.kv('Админ-действий', own.length).kv('Дней с действиями', `${active} из ${days.length}`);
+            if (days.length > 1) D.kv('В среднем в день', String(+(own.length / days.length).toFixed(1)));
+            if (targets.length) D.kv('Игроков', targets.length);
+            const per = COUNT_TYPES.map(t => ({ name: t.name, n: own.filter(r => r._cnt === t.k).length })).filter(x => x.n).sort((x, y) => y.n - x.n);
+            if (per.length) {
+                D.sec('По видам');
+                per.forEach(x => D.kv(x.name, x.n));
+            }
+            const evT = own.concat(d.events || []).filter(viol);
             if (evT.length) {
                 const by = {};
                 evT.forEach(r => (by[slackOf(r)] = (by[slackOf(r)] || 0) + 1));
-                L.push(`Прогул в рабочее время (08:00–20:00 МСК): ${evT.length} — ${Object.keys(SLACK).filter(k => by[k]).map(k => `${SLACK[k].toLowerCase()} ${by[k]}`).join(', ')}`);
-            }
-            const acts = own.filter(r => actIds.has(String(r.category_id)));
-            if (acts.length) {
-                L.push(`Действий без сообщений в чатах: ${acts.length}`);
-                ACT_TYPES.forEach(t => {
-                    const n = acts.filter(r => actType(String(r.transaction_desc || '')) === t).length;
-                    if (n) L.push(`  ${t.name}: ${n}`);
-                });
+                D.sec('Прогул в рабочее время, 08:00–20:00', evT.length);
+                Object.keys(SLACK).filter(k => by[k]).forEach(k => D.kv(SLACK[k], by[k]));
             }
             if (days.length > 1) {
-                L.push('По дням:');
-                days.forEach(k => perDay.get(k) && L.push(`  ${fmtDay(k)} — ${perDay.get(k)}`));
+                D.sec('По дням');
+                days.forEach(k => perDay.get(k) && D.kv(`${fmtDay(k)} ${wd(k)}`, perDay.get(k)));
+                const zero = days.filter(k => !perDay.get(k)).length;
+                if (zero) D.line(`Без действий: ${zero} ${plural(zero, 'день', 'дня', 'дней')}`);
             }
             if (targets.length) {
-                L.push('Игроки:');
-                targets.slice(0, 15).forEach(g => L.push(`  ${g.k}: ${[...g.kinds].map(([k, n]) => k + (n > 1 ? ' ×' + n : '')).join(', ')}`));
+                D.sec('Игроки', targets.length);
+                targets.slice(0, 15).forEach(g => D.item(g.k, [...g.kinds].map(([k, n]) => k + (n > 1 ? ' ×' + n : '')).join(', ')));
+                D.more(targets.length - 15);
             }
-            navigator.clipboard.writeText(L.join('\n')).then(
-                () => toast('Отчёт скопирован'),
-                () => toast('Не удалось скопировать', 'err')
-            );
+            D.copy();
         };
     },
 
@@ -6064,20 +6407,22 @@ const CompareView = {
         };
         drawTrades();
         out.querySelector('[data-a="copy"]').onclick = () => {
-            const L = [
-                `Сравнение: ${who(A)} и ${who(B)} · за ${d.st.days} дн. · сервер ${Api.server()}`,
-                `Итог: ${verdict}`,
-                `Общих IP: ${comIp.length}${comIp.length ? ' (' + comIp.join(', ') + ')' : ''}, общих устройств: ${comDev.length}`,
-                `Между основными IP: ${mainKm == null ? 'неизвестно' : mainKm === 0 ? 'один IP' : '≈' + mainKm + ' км'}${nearest ? `; ближайшие IP ${nearest.a} и ${nearest.b} — ≈${nearest.km} км` : ''}`,
-                `Разброс своих IP: первый ${spA ? '≈' + spA.km + ' км' : '—'}, второй ${spB ? '≈' + spB.km + ' км' : '—'}`,
-                ...[A, B].filter(x => x.adm).map(x => `Админ: ${admTxt(x)}`),
-                `Трейдов между ними: ${total}${total > trades.length ? ` (загружено ${trades.length})` : ''}${tradeSum ? `, деньгами ${fmtNum(tradeSum)}` : ''}${trades.some(t => t.big) ? `, крупных: ${trades.filter(t => t.big).map(t => '#' + t.id + ' (' + fmtNum(t.sum) + ')').join(', ')}` : ''}`,
-                ...(tx.length ? [`Передач денег без трейда: ${tx.length}${money ? `, ${fmtNum(money)}` : ''}`] : [])
-            ];
-            navigator.clipboard.writeText(L.join('\n')).then(
-                () => toast('Отчёт скопирован'),
-                () => toast('Не удалось скопировать', 'err')
-            );
+            const D = copyDoc().title(`Сравнение: ${who(A)} и ${who(B)}`, `за ${d.st.days} дн.`, `сервер ${Api.server()}`, `снято ${nowMsk()}`);
+            D.sec('Итог').line(verdict);
+            D.sec('Совпадения');
+            D.kv('Общих IP', comIp.length ? `${comIp.length} — ${comIp.join(', ')}` : 'нет');
+            D.kv('Общих устройств', comDev.length || 'нет');
+            D.sec('Расстояние');
+            D.kv('Между основными IP', mainKm == null ? 'неизвестно' : mainKm === 0 ? 'один IP' : '≈' + mainKm + ' км');
+            if (nearest) D.kv('Ближайшие IP', `${nearest.a} и ${nearest.b} — ≈${nearest.km} км`);
+            D.kv('Разброс своих IP', `первый ${spA ? '≈' + spA.km + ' км' : '—'}, второй ${spB ? '≈' + spB.km + ' км' : '—'}`);
+            [A, B].filter(x => x.adm).forEach(x => D.kv('Админ', admTxt(x)));
+            D.sec('Трейды и передачи');
+            D.kv('Трейдов между ними', `${total}${total > trades.length ? ` (загружено ${trades.length})` : ''}${tradeSum ? ` · деньгами ${fmtNum(tradeSum)}` : ''}`);
+            const big = trades.filter(t => t.big);
+            if (big.length) D.kv('Крупные', big.map(t => '#' + t.id + ' — ' + fmtNum(t.sum)).join(', '));
+            if (tx.length) D.kv('Передач денег без трейда', `${tx.length}${money ? ` · ${fmtNum(money)}` : ''}`);
+            D.copy();
         };
     }
 };
@@ -7080,7 +7425,17 @@ const SettingsUI = {
     // ---- Админ-действия: тот же Store('adminOff'), что и зачёркивание строк в отчёте
     adm() {
         const off = AdminView.off();
-        return `<div class="card">${COUNT_TYPES.map(t => this.chk(`data-t="${t.k}"`, U.esc(t.name), !off.types.has(t.k))).join('')}</div>
+        return `<div class="sec"><h4>Периоды поиска</h4><div class="card">${(() => {
+              const c = AdminView.perCfg();
+              const fmt = r => r.map(d => d.split('-').reverse().slice(0, 2).join('.')).join(' — ');
+              const wd = (attr, v) => `<select class="inp" ${attr} style="width:auto">${AdminView.WD.map((w, i) => `<option value="${i}" ${i === v ? 'selected' : ''}>${w}</option>`).join('')}</select>`;
+              return (
+                  AdminView.PER_KEYS.map(([k, nm]) => this.chk(`data-pk="${k}"`, nm, !c.hide.includes(k))).join('') +
+                  c.own.map((x, i) => `<div class="vdl-mrow"><span class="nm">${U.esc(AdminView.ownName(x))}<span class="sub" style="margin-left:8px">сейчас ${fmt(AdminView.ownRange(x))}</span></span><button class="icon-btn" data-own-x="${i}" title="Убрать">${icon('x', 14)}</button></div>`).join('') +
+                  `<div class="vdl-mrow vdl-per-add"><span class="nm">Свой:</span>с ${wd('data-pf', 4)} по ${wd('data-pt', 3)}<select class="inp" data-pc style="width:auto"><option value="">прошлый полный</option><option value="1">текущий, по сегодня</option></select><input class="inp" data-pn maxlength="20" placeholder="Название" style="width:110px"><button class="btn" data-a="padd">${icon('check', 13)}Добавить</button></div><div class="sub" data-pprev style="padding:6px 2px 2px"></div>`
+              );
+          })()}</div></div>
+          <div class="sec"><h4>Что считать</h4><div class="card">${COUNT_TYPES.map(t => this.chk(`data-t="${t.k}"`, U.esc(t.name), !off.types.has(t.k))).join('')}</div></div>
           <div class="btns" style="margin-top:10px">${off.types.size ? '<button class="btn" data-a="all">Все</button>' : ''}${off.types.size || off.cats.size ? '<button class="btn" data-a="reset">Сбросить</button>' : ''}<span style="flex:1"></span><button class="btn" data-a="cats">Категории…</button></div>`;
     },
     admBind(root, again) {
@@ -7117,6 +7472,42 @@ const SettingsUI = {
                 again();
             };
         root.querySelector('[data-a="cats"]').onclick = () => AdminView.settings();
+        // периоды поиска: в открытом окне кнопки обновляются сразу
+        const perSave = c => {
+            Store.set('admPer', c);
+            if (AdminView._drawPer && AdminView.scrim && AdminView.scrim.isConnected) AdminView._drawPer();
+            again();
+        };
+        root.querySelectorAll('[data-pk]').forEach(i =>
+            i.addEventListener('change', () => {
+                const c = AdminView.perCfg();
+                c.hide = c.hide.filter(k => k !== i.dataset.pk).concat(i.checked ? [] : [i.dataset.pk]);
+                if (c.hide.length >= AdminView.PER_KEYS.length && !c.own.length) return (i.checked = true), toast('Оставь хотя бы один период', 'err');
+                perSave(c);
+            })
+        );
+        root.querySelectorAll('[data-own-x]').forEach(
+            b =>
+                (b.onclick = () => {
+                    const c = AdminView.perCfg();
+                    c.own.splice(+b.dataset.ownX, 1);
+                    perSave(c);
+                })
+        );
+        const nw = () => ({ f: +root.querySelector('[data-pf]').value, t: +root.querySelector('[data-pt]').value, cur: !!root.querySelector('[data-pc]').value, name: root.querySelector('[data-pn]').value.trim() });
+        const prev = () => {
+            const r = AdminView.ownRange(nw());
+            root.querySelector('[data-pprev]').textContent = `Сегодня это ${r.map(d => d.split('-').reverse().join('.')).join(' — ')}`;
+        };
+        root.querySelectorAll('.vdl-per-add select').forEach(x => (x.onchange = prev));
+        prev();
+        root.querySelector('[data-a="padd"]').onclick = () => {
+            const c = AdminView.perCfg();
+            if (c.own.length >= 6) return toast('Своих периодов — не больше 6', 'err');
+            c.own.push(nw());
+            perSave(c);
+            toast('Период добавлен');
+        };
     },
     // ---- Боты
     bot() {
@@ -8289,11 +8680,11 @@ const TradeView = {
         scrim.querySelector('[data-a="x"]').onclick = close;
         scrim.addEventListener('mousedown', e => e.target === scrim && close());
         scrim.querySelector('[data-a="copy"]').onclick = () => {
-            const L = rows.map(r => `${fmtDate(r.time)} · ${r.player_name || '—'} · ${String(r.transaction_desc || '').replace(/^\[TradeID:\s*\d+\]\s*/, '')}`);
-            navigator.clipboard.writeText(`Трейд #${id}\n` + L.join('\n')).then(
-                () => toast('Скопировано'),
-                () => toast('Не удалось', 'err')
-            );
+            const who = [...new Set(rows.map(r => r.player_name).filter(Boolean))];
+            const D = copyDoc().title(`Трейд #${id}`, who.join(' и '), rows.length ? fmtDate(rows[rows.length - 1].time) : '');
+            D.sec('Ход трейда', rows.length);
+            rows.forEach(r => D.item(moneyText(String(r.transaction_desc || '').replace(/^\[TradeID:\s*\d+\]\s*/, '')), fmtDate(r.time), r.player_name || ''));
+            D.copy('Трейд');
         };
         try {
             // один трейд по его номеру; широкий период, чтобы захватить весь обмен
