@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.133
+// @version      1.2.134
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.133
+// @version      1.2.134
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.133';
+const VERSION = '1.2.134';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -501,6 +501,57 @@ const Layer = {
         el.style.setProperty('--ui-alpha', info.menuGlass ?? 0.4);
     }
 };
+
+// копируемый отчёт: заголовок, короткая сводка «Ключ: значение», разделы с отступом и пунктами в две строки
+// (суть — первой строкой, подробности — второй). Читается в чате, на форуме и в заметках одинаково — без таблиц и выравнивания пробелами
+function copyDoc() {
+    const L = [];
+    const clean = v => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+    const D = {
+        title(t, ...sub) {
+            L.push(clean(t));
+            sub = sub.map(clean).filter(Boolean);
+            if (sub.length) L.push(sub.join(' · '));
+            return D;
+        },
+        sec(name, n) {
+            L.push('', `▸ ${clean(name)}${n != null && n !== '' ? ` (${n})` : ''}`);
+            return D;
+        },
+        kv(k, v) {
+            v = clean(v);
+            if (v) L.push(`${clean(k)}: ${v}`);
+            return D;
+        },
+        item(main, ...detail) {
+            L.push(`• ${clean(main)}`);
+            const d = detail.map(clean).filter(Boolean);
+            if (d.length) L.push(`   ${d.join(' · ')}`);
+            return D;
+        },
+        line(t) {
+            L.push(clean(t));
+            return D;
+        },
+        more(n) {
+            if (n > 0) L.push(`   … и ещё ${n}`);
+            return D;
+        },
+        text() {
+            return L.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+        },
+        copy(what = 'Отчёт') {
+            const t = D.text();
+            const n = t.split('\n').length;
+            return navigator.clipboard.writeText(t).then(
+                () => toast(`${what} скопирован · ${n} ${plural(n, 'строка', 'строки', 'строк')}`),
+                () => toast('Не удалось скопировать', 'err')
+            );
+        }
+    };
+    return D;
+}
+const nowMsk = () => fmtDate(Date.now()) + ' МСК';
 
 // клик по нику копирует его
 // клик по элементу копирует текст (берётся свежий на момент клика — сайт переиспользует ячейки)
@@ -4433,66 +4484,144 @@ const Panel = {
         });
     },
     secText(sec) {
-        const T = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
+        // текст элемента: метки и значки не слипаются с соседним текстом («5.6.80.45 · 3 входа · основной»); кнопки и скрытое — мимо
+        const T = el => {
+            if (!el) return '';
+            const parts = [];
+            const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+                acceptNode: n => {
+                    const pe = n.parentElement,
+                        hid = pe && pe.closest('[hidden]');
+                    return !pe || pe.closest('button, svg, .vdl-cp') || (hid && el.contains(hid)) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+                }
+            });
+            let out = '',
+                prevEl = null;
+            while (w.nextNode()) {
+                const n = w.currentNode,
+                    raw = n.nodeValue;
+                if (!raw.trim()) {
+                    if (out && !/\s$/.test(out)) out += ' ';
+                    continue;
+                }
+                const pe = n.parentElement;
+                if (out && prevEl && pe !== prevEl && !/\s$/.test(out) && !/^\s/.test(raw)) {
+                    const nk = pe.closest('.vdl-nk') || prevEl.closest('.vdl-nk');
+                    const punct = /[(\[«"'/:,.·—–\-+−№#]$/.test(out) || /^[)\]»"',.:;!?·—–\-%]/.test(raw);
+                    out += nk || punct ? '' : ' · ';
+                }
+                out += raw;
+                prevEl = pe;
+                parts.push(raw);
+            }
+            return out.replace(/\s+/g, ' ').replace(/( · )+/g, ' · ').trim();
+        };
         const r = this.report || {};
-        const L = [`${r.nick ? 'Игрок ' + r.nick + ' — ' : ''}${T(sec.querySelector('h4'))}`];
+        const h = T(sec.querySelector('h4'));
+        const D = copyDoc().title(`${h}${r.nick ? ' — ' + r.nick : ''}`, `сервер ${Api.server()}`, r.days && !/\bза\s/.test(h) ? `за ${Period.label(r.days)}` : '');
         const vis = el => !el.closest('[hidden]') && !el.closest('.vdl-dd-pop');
+        // часы активности: сводка, дни недели и часы с записями
+        const hrs = sec.querySelector('.vdl-hours');
+        if (hrs && vis(hrs)) {
+            D.line('');
+            sec.querySelectorAll('.vdl-hstat > span').forEach(x => D.kv(T(x.querySelector('small')), T(x.querySelector('b'))));
+            const wd = [...sec.querySelectorAll('.vdl-hmap .wd')].map(w => `${T(w)} ${T(sec.querySelector(`.vdl-hmap .sm[data-r="${w.dataset.r}"]`))}`);
+            if (wd.length) D.sec('По дням недели').line(wd.join(' · '));
+            const hs = [...hrs.querySelectorAll('i[data-tip]')].map(i => i.dataset.tip.split('|')).filter(([, v]) => !/^0\D/.test(v));
+            if (hs.length) {
+                D.sec('По часам');
+                hs.forEach(([h, v]) => D.line(`${h.replace(/:00–\d\d:59/, ':00').replace(' МСК', '')} — ${v}`));
+            }
+            return D.text();
+        }
+        let first = true,
+            wait = false;
         sec.querySelectorAll('.vdl-sus-h h4, .vdl-sus-r, .vdl-row, .vdl-bar').forEach(el => {
             if (!vis(el)) return;
-            if (el.matches('.vdl-sus-h h4')) return L.push('', T(el) + ':');
-            if (el.matches('.vdl-bar')) return L.push(`• ${T(el.querySelector('.nm'))}: ${T(el.querySelector('.n'))}`);
+            if (first) D.line(''), (first = false);
+            if (el.matches('.vdl-sus-h h4')) return D.sec(T(el));
+            if (el.matches('.vdl-bar')) return D.kv(T(el.querySelector('.nm')), T(el.querySelector('.n')));
             if (el.matches('.vdl-sus-r')) {
                 const meta = [...el.querySelectorAll('.m > span')].map(T).filter(Boolean).join(' · ');
-                el.querySelectorAll(':scope > .vdl-ctx .c').forEach(c => c.compareDocumentPosition(el.querySelector('.vdl-desc')) & 4 && L.push('    ' + T(c)));
-                L.push(`• ${meta}: ${T(el.querySelector('.vdl-desc'))}`);
-                el.querySelectorAll(':scope > .vdl-ctx .c').forEach(c => c.compareDocumentPosition(el.querySelector('.vdl-desc')) & 2 && L.push('    ' + T(c)));
+                const desc = el.querySelector('.vdl-desc');
+                const ctx = [...el.querySelectorAll(':scope > .vdl-ctx .c')];
+                ctx.filter(c => c.compareDocumentPosition(desc) & 4).forEach(c => D.line('     ' + T(c)));
+                D.item(T(desc), meta);
+                ctx.filter(c => c.compareDocumentPosition(desc) & 2).forEach(c => D.line('     ' + T(c)));
                 return;
             }
             if (el.closest('.vdl-sus-r')) return;
             const ttl = T(el.querySelector('.ttl')) || T(el.querySelector('.main'));
             const sub = T(el.querySelector('.sub'));
-            L.push(`• ${ttl}${sub && sub !== ttl ? ' — ' + sub : ''}`);
+            if (/^Загружаю/.test(ttl)) return (wait = true);
+            D.item(ttl, sub && sub !== ttl ? sub : '');
         });
-        return L.join('\n');
+        if (wait) D.line('(ещё загружается — скопируй, когда раздел дозагрузится)');
+        return D.text();
     },
     copy() {
         const r = this.report;
         if (!r) return;
-        const L = [];
+        const D = copyDoc();
+        const geo = g => (g ? [g.country, g.city, g.isp].filter(Boolean).join(', ') + (g.host ? ' (хостинг/VPN?)' : '') : '');
         if (r.kind === 'nick') {
-            L.push(`Игрок ${r.nick}${r.id ? ` (ID ${r.id})` : ''} — за ${Period.label(r.days)} (сервер ${Api.server()})`);
-            L.push(`IP-адресов: ${r.ips.length}, устройств: ${r.devs.length}`);
-            if (r.plats && r.plats.length) L.push('Платформы: ' + r.plats.join('; '));
-            if (r.ses && r.ses.n) L.push(`Сессий: ${r.ses.n}, в игре ${durHM(r.ses.total)}, в среднем ${durHM(r.ses.avg)}${r.peak >= 0 ? `, чаще всего в ${String(r.peak).padStart(2, '0')}:00 МСК` : ''}`);
-            if (r.money) L.push(`Деньги: пришло ${fmtMoney(r.money.inc)}, ушло ${fmtMoney(r.money.exp)}${Number.isFinite(r.money.b0) ? `, баланс ${fmtNum(r.money.b0)} → ${fmtNum(r.money.b1)}` : ''}${r.money.capped ? ` (по ${r.money.n} ${Api.order === 'time' ? 'первым' : 'последним'} записям)` : ''}`);
-            if (r.cats && r.cats.length) L.push('Категории: ' + r.cats.join('; '));
-            if (r.trades != null) L.push(`Трейдов: ${r.trades}`);
-            if (r.sus) L.push(`Подозрительных сообщений: ${r.sus}`);
-            if (r.ac != null) L.push(`Античит: ${r.ac ? `${r.ac} ${plural(r.ac, 'срабатывание', 'срабатывания', 'срабатываний')}` : 'не срабатывал'}`);
-            if (r.pun) L.push(`Наказания: ${r.pun.length ? r.pun.join('; ') : 'нет'}`);
-            if (r.links && r.links.length) L.push('Связанные аккаунты: ' + r.links.join('; '));
-            if (r.ips.length) L.push('', 'IP-адреса:');
-            r.ips.slice(0, 15).forEach(g =>
-                L.push(`• ${g.k} — ${g.n} вх., ${fmtDate(g.first)}–${fmtDate(g.last)}${g.geo ? ` · ${[g.geo.country, g.geo.city, g.geo.isp].filter(Boolean).join(', ')}${g.geo.host ? ' (хостинг/VPN?)' : ''}` : ''}${g.km != null ? ` · ≈${g.km} км от основного` : ''}`)
-            );
-            if (r.related.size) {
-                L.push('', 'Другие аккаунты:');
-                r.related.forEach((list, k) => list.length && L.push(`• ${k}: ${list.join(', ')}`));
+            D.title(`Игрок ${r.nick}${r.id ? ` · ID ${r.id}` : ''}`, `сервер ${Api.server()}`, `за ${Period.label(r.days)}`, `снято ${nowMsk()}`);
+            D.sec('Кратко');
+            D.kv('IP-адресов', r.ips.length).kv('Устройств', r.devs.length);
+            if (r.plats && r.plats.length) D.kv('Платформы', r.plats.join(', '));
+            if (r.ses && r.ses.n) D.kv('Сессий', `${r.ses.n} · в игре ${durHM(r.ses.total)} · в среднем ${durHM(r.ses.avg)}`);
+            if (r.peak >= 0) D.kv('Чаще всего заходит', `${String(r.peak).padStart(2, '0')}:00–${String(r.peak).padStart(2, '0')}:59 МСК`);
+            if (r.trades != null) D.kv('Трейдов', r.trades);
+            if (r.ac != null) D.kv('Античит', r.ac ? `${r.ac} ${plural(r.ac, 'срабатывание', 'срабатывания', 'срабатываний')}` : 'не срабатывал');
+            if (r.sus) D.kv('Подозрительных сообщений', r.sus);
+            if (r.money) {
+                D.sec('Деньги');
+                D.kv('Пришло', fmtMoney(r.money.inc)).kv('Ушло', fmtMoney(r.money.exp));
+                if (Number.isFinite(r.money.b0)) D.kv('Баланс', `${fmtNum(r.money.b0)} → ${fmtNum(r.money.b1)}`);
+                if (r.money.capped) D.line(`(по ${r.money.n} ${Api.order === 'time' ? 'первым' : 'последним'} записям)`);
+            }
+            if (r.pun) {
+                D.sec('Наказания', r.pun.length || '');
+                if (r.pun.length) r.pun.forEach(x => D.item(x));
+                else D.line('нет');
+            }
+            if (r.ips.length) {
+                D.sec('IP-адреса', r.ips.length);
+                r.ips.slice(0, 15).forEach(g => D.item(`${g.k} — ${g.n} ${plural(g.n, 'вход', 'входа', 'входов')}`, `${fmtDate(g.first)} — ${fmtDate(g.last)}`, geo(g.geo), g.km != null ? `≈${g.km} км от основного` : ''));
+                D.more(r.ips.length - 15);
+            }
+            if (r.devs.length) {
+                D.sec('Устройства', r.devs.length);
+                r.devs.slice(0, 10).forEach(g => D.item(`${g.k} — ${g.n} ${plural(g.n, 'вход', 'входа', 'входов')}`, g.first ? `${fmtDate(g.first)} — ${fmtDate(g.last)}` : ''));
+                D.more(r.devs.length - 10);
+            }
+            const rel = [...r.related].filter(([, list]) => list.length);
+            if ((r.links && r.links.length) || rel.length) {
+                D.sec('Связанные аккаунты');
+                (r.links || []).forEach(x => D.item(x));
+                rel.forEach(([k, list]) => D.item(`С ${k}: ${list.join(', ')}`));
+            }
+            if (r.cats && r.cats.length) {
+                D.sec('Записи по категориям');
+                r.cats.forEach(x => D.item(x));
             }
             const susL = (r.susList || []).filter(x => x.kinds.some(k => !ANY.has(k)));
             if (susL.length) {
-                L.push('', `Подозрительные сообщения (${susL.length}):`);
-                susL.slice(0, 80).forEach(x => L.push(`• ${fmtDate(x.r.time)} · ${catName(x.r)} · ${x.kinds.map(k => (SUS.find(y => y.k === k) || {}).name).filter(Boolean).join(', ')}: ${x.text.replace(/\s+/g, ' ').slice(0, 300)}`));
-                if (susL.length > 80) L.push(`… и ещё ${susL.length - 80}`);
+                D.sec('Подозрительные сообщения', susL.length);
+                susL.slice(0, 80).forEach(x => D.item(x.text.replace(/\s+/g, ' ').slice(0, 300), fmtDate(x.r.time), catName(x.r), x.kinds.map(k => (SUS.find(y => y.k === k) || {}).name).filter(Boolean).join(', ')));
+                D.more(susL.length - 80);
             }
         } else if (r.kind === 'ip') {
-            L.push(`IP ${r.ip} — за ${Period.label(r.days)} (сервер ${Api.server()})${r.geo ? ` · ${[r.geo.country, r.geo.city].filter(Boolean).join(', ')} · ${r.geo.isp}` : ''}`);
-            r.nicks.forEach(g => L.push(`• ${g.k} — ${g.n} вх., ${fmtDate(g.first)}–${fmtDate(g.last)}`));
+            D.title(`IP ${r.ip}`, `сервер ${Api.server()}`, `за ${Period.label(r.days)}`, `снято ${nowMsk()}`);
+            if (r.geo) D.sec('Где').line(geo(r.geo));
+            D.sec('Заходили', r.nicks.length);
+            r.nicks.forEach(g => D.item(`${g.k} — ${g.n} ${plural(g.n, 'вход', 'входа', 'входов')}`, `${fmtDate(g.first)} — ${fmtDate(g.last)}`));
+        } else if (r.kind === 'dev') {
+            D.title(`Устройство ${r.dev}`, `сервер ${Api.server()}`, `за ${Period.label(r.days)}`, `снято ${nowMsk()}`);
+            D.sec('Заходили', r.nicks.length);
+            r.nicks.forEach(g => D.item(`${g.k} — ${g.n} ${plural(g.n, 'вход', 'входа', 'входов')}`, g.first ? `${fmtDate(g.first)} — ${fmtDate(g.last)}` : ''));
         }
-        navigator.clipboard.writeText(L.join('\n')).then(
-            () => toast('Отчёт скопирован'),
-            () => toast('Не удалось скопировать', 'err')
-        );
+        D.copy();
     }
 };
 
@@ -5579,35 +5708,35 @@ const AdminView = {
             };
         });
         out.querySelector('[data-a="copy"]').onclick = () => {
-            const L = [`Админ-действия ${nick} · ${a === b ? ru(a) : `${ru(a)} — ${ru(b)}`} (МСК) · сервер ${Api.server()}`, `Всего: ${own.length}, дней с действиями: ${active} из ${days.length}`];
-            cats.filter(g => !g.off).forEach(g => L.push(`• ${nm(g.k)}: ${g.n}`));
-            const evW = own.concat(d.events || []).filter(viol);
-            const evT = evW;
+            const D = copyDoc().title(`Админ-действия — ${nick}`, a === b ? ru(a) : `${ru(a)} — ${ru(b)}`, d.ta || d.tb ? `${d.ta || '00:00'}–${d.tb || '23:59'}` : '', 'время МСК', `сервер ${Api.server()}`);
+            D.sec('Итого');
+            D.kv('Админ-действий', own.length).kv('Дней с действиями', `${active} из ${days.length}`);
+            if (days.length > 1) D.kv('В среднем в день', String(+(own.length / days.length).toFixed(1)));
+            if (targets.length) D.kv('Игроков', targets.length);
+            const per = COUNT_TYPES.map(t => ({ name: t.name, n: own.filter(r => r._cnt === t.k).length })).filter(x => x.n).sort((x, y) => y.n - x.n);
+            if (per.length) {
+                D.sec('По видам');
+                per.forEach(x => D.kv(x.name, x.n));
+            }
+            const evT = own.concat(d.events || []).filter(viol);
             if (evT.length) {
                 const by = {};
                 evT.forEach(r => (by[slackOf(r)] = (by[slackOf(r)] || 0) + 1));
-                L.push(`Прогул в рабочее время (08:00–20:00 МСК): ${evT.length} — ${Object.keys(SLACK).filter(k => by[k]).map(k => `${SLACK[k].toLowerCase()} ${by[k]}`).join(', ')}`);
-            }
-            const acts = own.filter(r => actIds.has(String(r.category_id)));
-            if (acts.length) {
-                L.push(`Действий без сообщений в чатах: ${acts.length}`);
-                ACT_TYPES.forEach(t => {
-                    const n = acts.filter(r => actType(String(r.transaction_desc || '')) === t).length;
-                    if (n) L.push(`  ${t.name}: ${n}`);
-                });
+                D.sec('Прогул в рабочее время, 08:00–20:00', evT.length);
+                Object.keys(SLACK).filter(k => by[k]).forEach(k => D.kv(SLACK[k], by[k]));
             }
             if (days.length > 1) {
-                L.push('По дням:');
-                days.forEach(k => perDay.get(k) && L.push(`  ${fmtDay(k)} — ${perDay.get(k)}`));
+                D.sec('По дням');
+                days.forEach(k => perDay.get(k) && D.kv(`${fmtDay(k)} ${wd(k)}`, perDay.get(k)));
+                const zero = days.filter(k => !perDay.get(k)).length;
+                if (zero) D.line(`Без действий: ${zero} ${plural(zero, 'день', 'дня', 'дней')}`);
             }
             if (targets.length) {
-                L.push('Игроки:');
-                targets.slice(0, 15).forEach(g => L.push(`  ${g.k}: ${[...g.kinds].map(([k, n]) => k + (n > 1 ? ' ×' + n : '')).join(', ')}`));
+                D.sec('Игроки', targets.length);
+                targets.slice(0, 15).forEach(g => D.item(g.k, [...g.kinds].map(([k, n]) => k + (n > 1 ? ' ×' + n : '')).join(', ')));
+                D.more(targets.length - 15);
             }
-            navigator.clipboard.writeText(L.join('\n')).then(
-                () => toast('Отчёт скопирован'),
-                () => toast('Не удалось скопировать', 'err')
-            );
+            D.copy();
         };
     },
 
@@ -6278,20 +6407,22 @@ const CompareView = {
         };
         drawTrades();
         out.querySelector('[data-a="copy"]').onclick = () => {
-            const L = [
-                `Сравнение: ${who(A)} и ${who(B)} · за ${d.st.days} дн. · сервер ${Api.server()}`,
-                `Итог: ${verdict}`,
-                `Общих IP: ${comIp.length}${comIp.length ? ' (' + comIp.join(', ') + ')' : ''}, общих устройств: ${comDev.length}`,
-                `Между основными IP: ${mainKm == null ? 'неизвестно' : mainKm === 0 ? 'один IP' : '≈' + mainKm + ' км'}${nearest ? `; ближайшие IP ${nearest.a} и ${nearest.b} — ≈${nearest.km} км` : ''}`,
-                `Разброс своих IP: первый ${spA ? '≈' + spA.km + ' км' : '—'}, второй ${spB ? '≈' + spB.km + ' км' : '—'}`,
-                ...[A, B].filter(x => x.adm).map(x => `Админ: ${admTxt(x)}`),
-                `Трейдов между ними: ${total}${total > trades.length ? ` (загружено ${trades.length})` : ''}${tradeSum ? `, деньгами ${fmtNum(tradeSum)}` : ''}${trades.some(t => t.big) ? `, крупных: ${trades.filter(t => t.big).map(t => '#' + t.id + ' (' + fmtNum(t.sum) + ')').join(', ')}` : ''}`,
-                ...(tx.length ? [`Передач денег без трейда: ${tx.length}${money ? `, ${fmtNum(money)}` : ''}`] : [])
-            ];
-            navigator.clipboard.writeText(L.join('\n')).then(
-                () => toast('Отчёт скопирован'),
-                () => toast('Не удалось скопировать', 'err')
-            );
+            const D = copyDoc().title(`Сравнение: ${who(A)} и ${who(B)}`, `за ${d.st.days} дн.`, `сервер ${Api.server()}`, `снято ${nowMsk()}`);
+            D.sec('Итог').line(verdict);
+            D.sec('Совпадения');
+            D.kv('Общих IP', comIp.length ? `${comIp.length} — ${comIp.join(', ')}` : 'нет');
+            D.kv('Общих устройств', comDev.length || 'нет');
+            D.sec('Расстояние');
+            D.kv('Между основными IP', mainKm == null ? 'неизвестно' : mainKm === 0 ? 'один IP' : '≈' + mainKm + ' км');
+            if (nearest) D.kv('Ближайшие IP', `${nearest.a} и ${nearest.b} — ≈${nearest.km} км`);
+            D.kv('Разброс своих IP', `первый ${spA ? '≈' + spA.km + ' км' : '—'}, второй ${spB ? '≈' + spB.km + ' км' : '—'}`);
+            [A, B].filter(x => x.adm).forEach(x => D.kv('Админ', admTxt(x)));
+            D.sec('Трейды и передачи');
+            D.kv('Трейдов между ними', `${total}${total > trades.length ? ` (загружено ${trades.length})` : ''}${tradeSum ? ` · деньгами ${fmtNum(tradeSum)}` : ''}`);
+            const big = trades.filter(t => t.big);
+            if (big.length) D.kv('Крупные', big.map(t => '#' + t.id + ' — ' + fmtNum(t.sum)).join(', '));
+            if (tx.length) D.kv('Передач денег без трейда', `${tx.length}${money ? ` · ${fmtNum(money)}` : ''}`);
+            D.copy();
         };
     }
 };
@@ -8549,11 +8680,11 @@ const TradeView = {
         scrim.querySelector('[data-a="x"]').onclick = close;
         scrim.addEventListener('mousedown', e => e.target === scrim && close());
         scrim.querySelector('[data-a="copy"]').onclick = () => {
-            const L = rows.map(r => `${fmtDate(r.time)} · ${r.player_name || '—'} · ${String(r.transaction_desc || '').replace(/^\[TradeID:\s*\d+\]\s*/, '')}`);
-            navigator.clipboard.writeText(`Трейд #${id}\n` + L.join('\n')).then(
-                () => toast('Скопировано'),
-                () => toast('Не удалось', 'err')
-            );
+            const who = [...new Set(rows.map(r => r.player_name).filter(Boolean))];
+            const D = copyDoc().title(`Трейд #${id}`, who.join(' и '), rows.length ? fmtDate(rows[rows.length - 1].time) : '');
+            D.sec('Ход трейда', rows.length);
+            rows.forEach(r => D.item(moneyText(String(r.transaction_desc || '').replace(/^\[TradeID:\s*\d+\]\s*/, '')), fmtDate(r.time), r.player_name || ''));
+            D.copy('Трейд');
         };
         try {
             // один трейд по его номеру; широкий период, чтобы захватить весь обмен
