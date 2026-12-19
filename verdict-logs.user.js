@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.138
+// @version      1.2.139
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.138
+// @version      1.2.139
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.138';
+const VERSION = '1.2.139';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -180,15 +180,22 @@ textarea.inp { height: auto; padding: 9px 12px; }
   backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4);
   border: 1px solid color-mix(in srgb, var(--c) 20%, rgba(255,255,255,.07));
   box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 26px 50px -22px rgba(0,0,0,.9);
-  animation: vdlToastIn .55s cubic-bezier(.16,1,.3,1) both;
-  transition: opacity .4s ease, transform .4s cubic-bezier(.4,0,.2,1), filter .4s ease, max-height .4s ease, padding .4s ease, margin .4s ease; }
+  animation: vdlToastIn .55s cubic-bezier(.16,1,.3,1) backwards;
+  transition: opacity .4s ease, transform .4s cubic-bezier(.4,0,.2,1), filter .4s ease, margin .4s cubic-bezier(.4,0,.2,1); }
 .toast .ti { display: grid; place-items: center; flex: none; color: var(--c); filter: drop-shadow(0 0 6px color-mix(in srgb, var(--c) 60%, transparent)); }
 .toast .ti svg { stroke-width: 2.2; }
 .toast::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, var(--c), color-mix(in srgb, var(--c) 0%, transparent)); transform-origin: left; opacity: .85; animation: vdlToastLife var(--dur, 2.6s) linear both; }
 .toast.stay::after { display: none; }
-.toast.out { opacity: 0; transform: translateY(10px) scale(.96); filter: blur(4px); max-height: 0; padding-top: 0; padding-bottom: 0; margin-top: -8px; }
-@keyframes vdlToastIn { from { opacity: 0; transform: translateY(18px) scale(.94); filter: blur(6px); max-height: 0; padding-top: 0; padding-bottom: 0; margin-top: -8px; } to { opacity: 1; transform: none; filter: none; max-height: 220px; } }
+.toast.out { opacity: 0; transform: translateY(10px) scale(.96); filter: blur(4px); margin-top: var(--gone, -8px); pointer-events: none; }
+@keyframes vdlToastIn { from { opacity: 0; transform: translateY(18px) scale(.94); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
 @keyframes vdlToastLife { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+.toast > * { position: relative; }
+.toast.ok::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(100deg, transparent 20%, color-mix(in srgb, var(--c) 42%, transparent) 50%, transparent 80%); transform: translateX(-100%); animation: vdlToastSweep 1s .2s cubic-bezier(.4,0,.2,1) forwards; }
+.toast.ok .ti { animation: vdlToastGlow 1.1s .2s ease-out both; }
+.toast.ok .ti svg path { stroke-dasharray: 26; stroke-dashoffset: 26; animation: vdlToastDraw .5s .22s cubic-bezier(.65,0,.35,1) forwards; }
+@keyframes vdlToastSweep { to { transform: translateX(100%); } }
+@keyframes vdlToastDraw { to { stroke-dashoffset: 0; } }
+@keyframes vdlToastGlow { 0% { transform: scale(.6); } 45% { transform: scale(1.25); filter: drop-shadow(0 0 12px var(--c)); } 100% { transform: none; } }
 .modal { animation: vdModalIn .22s cubic-bezier(.2,.8,.2,1) backwards; }
 @keyframes vdScrimIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes vdModalIn { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: none; } }
@@ -823,15 +830,28 @@ function copyNick(el, nick) {
     });
 }
 
+// плашка не сплющивается: уходит целиком, а место под ней плавно схлопывается
+function toastShow(t) {
+    Layer.root().querySelector('.toasts').appendChild(t);
+    t.style.marginTop = -(t.offsetHeight + 8) + 'px';
+    t.offsetHeight;
+    t.style.marginTop = '';
+}
+function toastOut(t) {
+    if (t.classList.contains('out')) return;
+    t.style.setProperty('--gone', -(t.offsetHeight + 8) + 'px');
+    t.classList.add('out');
+    setTimeout(() => t.remove(), 420);
+}
+
 function toast(text, kind = 'ok') {
     const map = { ok: ['check', '#2fbf71'], err: ['x', '#e5484d'], info: ['info', 'var(--acc)'] };
     const [ic, c] = map[kind] || map.ok;
     const dur = kind === 'err' ? 5000 : 2600;
-    const t = U.h(`<div class="toast" style="--c:${c};--dur:${dur}ms"><span class="ti">${icon(ic, 18)}</span><span>${U.esc(text)}</span></div>`);
-    Layer.root().querySelector('.toasts').appendChild(t);
+    const t = U.h(`<div class="toast${kind === 'ok' || !map[kind] ? ' ok' : ''}" style="--c:${c};--dur:${dur}ms"><span class="ti">${icon(ic, 18)}</span><span>${U.esc(text)}</span></div>`);
+    toastShow(t);
     setTimeout(() => {
-        t.classList.add('out');
-        setTimeout(() => t.remove(), 420);
+        toastOut(t);
     }, dur);
 }
 
