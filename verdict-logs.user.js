@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.148
+// @version      1.2.149
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.148
+// @version      1.2.149
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.148';
+const VERSION = '1.2.149';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -387,7 +387,7 @@ const Access = {
             let r = await srvPost('/api/logs/check', { lid: info.lid, nick: info.nick || '', logsNick: logsNick || '', v: BRAND.version, tok });
             if (!r || r.error) r = await mailCall({ action: 'logs', fresh: !!fresh, lid: info.lid, nick: info.nick || '', logsNick: logsNick || '', v: BRAND.version });
             const url = u => (/^https:\/\//.test(u || '') ? String(u) : '');
-            const out = { install: r.own === false ? url(r.install) : '', update: url(r.update), lid: info.lid, allowed: !!r.allowed, state: r.state, code: r.code, why: r.why === 'nick' ? 'nick' : '', was: String(r.was || '').slice(0, 40), ed: ['aa', 'an', 'adm'].includes(r.ed) ? 'aa' : r.ed === 'full' ? 'full' : EDITION, at: Date.now(), logsNick: logsNick || (c && c.logsNick) || '' };
+            const out = { install: r.own === false ? url(r.install) : '', link: url(r.install), update: url(r.update), lid: info.lid, allowed: !!r.allowed, state: r.state, code: r.code, why: r.why === 'nick' ? 'nick' : '', was: String(r.was || '').slice(0, 40), ed: ['aa', 'an', 'adm'].includes(r.ed) ? 'aa' : r.ed === 'full' ? 'full' : EDITION, at: Date.now(), logsNick: logsNick || (c && c.logsNick) || '' };
             Store.set('access', out);
             return out;
         } catch (e) {
@@ -987,7 +987,6 @@ const LOGS_UI_CSS = `
 
 .vdl-prog { --orb: 150px; --ok: #3ddc97; /* цвет «успешно завершено» */ font-size: 12px; color: var(--tx-3); margin: 6px 0 10px; min-height: 16px; }
 .vdl-prog:empty { min-height: 0; margin: 0 0 4px; }
-.vdl-prog.gone { min-height: 0; margin: 0 0 4px; padding-top: 0; padding-bottom: 0; opacity: 0; overflow: hidden; }
 /* overflow: clip — пятно может «уходить» за край строки, не создавая скролла и не вылезая наружу */
 .vdl-prog.on { position: relative; width: fit-content; max-width: 100%; padding: 4px 0; overflow: clip; overflow-clip-margin: 10px; }
 
@@ -3105,21 +3104,22 @@ function progPaint(el, t) {
     if (!el) return;
     const clear = () => {
         clearTimeout(el._doneT);
-        clearTimeout(el._goneT);
-        el.style.removeProperty('height');
-        el.style.removeProperty('transition');
         el.textContent = '';
         el.className = 'vdl-prog';
     };
-    // растаявшая строка не исчезает рывком: высота и отступы плавно сходят к пустой строке, содержимое под ней подтягивается
+    // растаявшая строка не исчезает рывком: строка убирается сразу, а всё, что ниже, стартует с прежнего места
+    // и плавно подтягивается вверх (сдвиг меряется по факту — отступы пустой строки схлопываются с соседними)
     const collapse = () => {
-        if (matchMedia('(prefers-reduced-motion: reduce)').matches) return clear();
-        el.style.height = el.offsetHeight + 'px';
-        el.classList.add('gone');
-        void el.offsetHeight;
-        el.style.transition = 'height .45s cubic-bezier(.4,0,.2,1), margin .45s cubic-bezier(.4,0,.2,1), padding .45s cubic-bezier(.4,0,.2,1), opacity .3s ease';
-        el.style.height = '0px';
-        el._goneT = setTimeout(() => el.classList.contains('gone') && clear(), 480);
+        const sibs = [];
+        for (let n = el.nextElementSibling; n; n = n.nextElementSibling) sibs.push(n);
+        const was = sibs.map(n => n.getBoundingClientRect().top);
+        clear();
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        sibs.forEach((n, i) => {
+            const d = was[i] - n.getBoundingClientRect().top;
+            if (Math.abs(d) < 0.5 || !n.animate) return;
+            n.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 450, easing: 'cubic-bezier(.4,0,.2,1)' });
+        });
     };
     if (!t) {
         // работа закончилась: строка зеленеет, свет проходит по ней, и она тает (≈4,4 с, см. .vdl-prog.done)
@@ -3132,7 +3132,7 @@ function progPaint(el, t) {
         return;
     }
     // новая работа, пока «готово» ещё не растаяло, — начинаем строку заново
-    if (el.classList.contains('done') || el.classList.contains('gone')) clear();
+    if (el.classList.contains('done')) clear();
     const f = /(\d+)\s*(?:\/|из)\s*(\d+)/.exec(t),
         a = f ? +f[1] : 0,
         n = f ? +f[2] : 0,
@@ -9375,9 +9375,15 @@ async function main() {
             notice('Нужен VERDICT', '«VERDICT Логи» работает только вместе с основным скриптом VERDICT. Установи или включи его в Tampermonkey и обнови страницу.');
         return;
     }
-    // личная ссылка с сервера: по ней форум проверяет обновления логов («О скрипте»)
+    // личная ссылка с сервера: по ней форум проверяет и ставит обновления логов («О скрипте»).
+    // поставлено с GitHub (репозиторий закрыт) — берём ссылку, которую сервер выдал при проверке доступа
     const myTok = VDL_TOKEN === '__VDL_' + 'TOKEN__' ? '' : VDL_TOKEN;
-    document.dispatchEvent(new CustomEvent('verdict:logs', { detail: JSON.stringify({ v: VERSION, e: EDITION, u: myTok ? SRV + '/s/' + myTok + '/verdict-logs' : '' }) }));
+    const tellForum = () => {
+        const a = Store.get('access', null);
+        const link = a && a.lid === info.lid && a.link ? String(a.link).replace(/\.user\.js$/, '') : '';
+        document.dispatchEvent(new CustomEvent('verdict:logs', { detail: JSON.stringify({ v: VERSION, e: EDITION, u: myTok ? SRV + '/s/' + myTok + '/verdict-logs' : link }) }));
+    };
+    tellForum();
     if (!ON_LOGS && !/^\/members\//.test(location.pathname)) return;
     Layer.accent(info);
     if (!info.lid) return ON_LOGS && notice('Нужен VERDICT', 'Обнови VERDICT до последней версии — эта не умеет работать с «VERDICT Логи».');
@@ -9402,6 +9408,7 @@ async function main() {
     const cached = Store.get('access', null);
     const quick = cached && cached.allowed && cached.lid === info.lid && Date.now() - cached.at < 6 * 3600e3 && (!logsNick || cached.logsNick === logsNick);
     const acc = quick ? cached : await Access.check(info, logsNick, true);
+    tellForum();
     if (!acc.allowed) {
         if (!ON_LOGS) return;
         if (acc.state === 'no' && acc.update) return updateCard(acc.update);
@@ -9430,6 +9437,7 @@ async function main() {
     const recheck = async fresh => {
         if (dead) return;
         const a = await Access.check(info, logsNick, fresh);
+        tellForum();
         // нет связи с разработчиком — продолжаем работать и проверим позже (до суток с последнего подтверждения)
         // разработчик сменил набор — применяем сразу, не дожидаясь перезагрузки
         if (a.allowed && !dead && a.ed && a.ed !== ed) {
