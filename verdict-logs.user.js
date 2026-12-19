@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.140
+// @version      1.2.141
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.140
+// @version      1.2.141
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.140';
+const VERSION = '1.2.141';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -360,8 +360,8 @@ async function mailCall(body, withCookies) {
             const b = await gmReq({ method: 'GET', url: hop.replace(/&amp;/g, '&'), anonymous: !withCookies });
             if (b.ok) j = asJson(b.r.responseText);
         }
-        // ссылка на script.googleusercontent.com — запрос уже выполнен, повторять его нельзя
-        if (!j && hop && body.action === 'send') throw new Error(MAYBE_TAKEN);
+        // ссылка на script.googleusercontent.com или ошибка не со страницы входа — запрос мог выполниться, повторять нельзя
+        if (!j && body.action === 'send' && (hop || !/accounts\.google\.com|ServiceLogin/i.test(t + (a.r.finalUrl || '')))) throw new Error(MAYBE_TAKEN);
         // доступ к почте может быть «все с аккаунтом Google» — тогда без cookies не пустит
         if (!j && !withCookies) return mailCall(body, true);
         if (!j) {
@@ -718,7 +718,7 @@ const ACTIONS = [
 function actionOf(desc, admin) {
     const t = String(desc || '');
     const hit = ACTIONS.find(([re]) => re.test(t));
-    const dur = t.match(/(\d+)\s*(минут[аы]?|мин\.?|min|час(?:ов|а)?|ч\.?|д(?:ень|ня|ней)|дн\.?|д\.|days?|сут(?:ок|ки)?)(?![а-яёa-z])/i);
+    const dur = t.match(/(\d+)\s*(минут[аы]?|мин\.?|min|час(?:ов|а)?|ч\.?|д(?:ень|ня|ней)|дн\.?|д\.?|days?|сут(?:ок|ки)?)(?![а-яёa-z])/i);
     const why = t.match(/(?:причин[аеуы]?|reason)\s*[:-]?\s*([^,;)\]]{2,40}?)\s*\.?\s*(?:$|[,;)\]])|\s[—–-]\s*([^,;)\]]{2,40}?)\s*\.?\s*$/i);
     if (!hit) return moneyText(t.replace(new RegExp(String(admin || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '').replace(/\s+/g, ' ').trim()).slice(0, 90);
     // причина без повтора вида наказания и срока
@@ -2111,14 +2111,17 @@ const devOf = r => {
     return m ? m[1] : '';
 };
 const sameNick = (a, b) => String(a || '').toLowerCase() === String(b || '').toLowerCase();
-// запись блокировки → когда, текст и до какого времени (если срок указан: «на 30 дней», «на 12 часов»)
+// срок в тексте: «на 30 дней», «на 12 часов», «на 7 д.»; единица — целым словом («на 2 места» — не месяцы)
+const TERM_RE = /(?:на|срок[ом]*:?)\s*(\d{1,5})\s*(мин(?:ут[аы]?)?|ч(?:ас(?:а|ов)?)?|д(?:ень|ня|ней|ен|н)?|сут(?:ок|ки)?|нед(?:ел[ьяиюе]|ель)?|мес(?:яц(?:а|ев)?)?|г(?:од(?:а)?)?|лет)\.?(?![а-яё])/i;
+const termUnit = u => (/^мин/.test(u) ? 'мин' : /^ч/.test(u) ? 'ч' : /^(д|сут)/.test(u) ? 'д' : /^нед/.test(u) ? 'нед' : /^мес/.test(u) ? 'мес' : /^(г|лет)/.test(u) ? 'г' : '');
+// запись блокировки → когда, текст и до какого времени (если срок указан)
 function banInfo(t, txt) {
     const out = { t, desc: txt, until: 0 };
     if (/навсегда|перманент|permanent|∞/i.test(txt)) return out;
-    const m = txt.match(/(?:на|срок[ом]*:?)\s*(\d{1,5})\s*(мин|ч|час|д|дн|ден|сут|нед|мес|г|л)/i);
+    const m = txt.match(TERM_RE);
     const at = new Date(t).getTime();
     if (m && Number.isFinite(at)) {
-        const u = m[2].toLowerCase(), k = { мин: 6e4, ч: 36e5, час: 36e5, д: 864e5, дн: 864e5, ден: 864e5, сут: 864e5, нед: 6048e5, мес: 2592e6, г: 31536e6, л: 31536e6 }[u];
+        const k = { мин: 6e4, ч: 36e5, д: 864e5, нед: 6048e5, мес: 2592e6, г: 31536e6 }[termUnit(m[2].toLowerCase())];
         if (k) out.until = at + Number(m[1]) * k;
     }
     return out;
@@ -2128,9 +2131,9 @@ function banInfo(t, txt) {
 function punTerm(txt) {
     const t = String(txt || '');
     if (/навсегда|перманент|permanent/i.test(t)) return 'навсегда';
-    const m = t.match(/(?:на|срок[ом]*:?)\s*(\d{1,5})\s*(мин|час|ч|дн|ден|д|сут|нед|мес|г|л)/i);
+    const m = t.match(TERM_RE);
     if (!m) return '';
-    const u = { мин: 'мин', ч: 'ч', час: 'ч', д: 'д', дн: 'д', ден: 'д', сут: 'д', нед: 'нед', мес: 'мес', г: 'г', л: 'г' }[m[2].toLowerCase()];
+    const u = termUnit(m[2].toLowerCase());
     return u ? m[1] + ' ' + u : '';
 }
 const punTermTag = (txt, pt) => {
@@ -2475,8 +2478,9 @@ const CatLearn = {
                 n++;
             }
             force.add(cid);
-            // номер подтверждён ответом сайта — то же название под другим номером было ошибкой
-            Object.keys(map).forEach(k => k !== cid && map[k] === nm && (delete map[k], force.add(k), n++));
+            // номер подтверждён ответом сайта — то же название под другим номером было ошибкой,
+            // если тот номер сайт не подтверждал (у разных категорий бывает одно название, например «Чат»)
+            Object.keys(map).forEach(k => k !== cid && map[k] === nm && !CATS_SURE.has(String(k)) && (delete map[k], force.add(k), n++));
         }
         rows.forEach(r => {
             const name = tab.get(key(r.player_name, moneyText(r.transaction_desc)));
@@ -3361,6 +3365,8 @@ const Panel = {
                 .filter(r => /уровень:\s*\d+/i.test(r.transaction_desc || ''))
                 .sort((a, b) => new Date(b.time) - new Date(a.time))[0];
             const level = lvRow ? +String(lvRow.transaction_desc).match(/уровень:\s*(\d+)/i)[1] : null;
+            // пока шёл поиск, открыли другого — старые данные в новый отчёт не пишем
+            if (this.stale()) return;
             this.report = { kind: 'nick', nick: nick || ('ID ' + id), id: id || null, days, ips, devs, level, related: new Map(), idSet: new Set(rows.map(r => String(r.player_id || '')).concat(ids.map(String)).filter(Boolean)) };
             const o = this.out(`
               <div class="vdl-sum">
@@ -3986,7 +3992,9 @@ const Panel = {
     async susChat(holder, x) {
         if (!holder.hidden) return (holder.hidden = true);
         holder.hidden = false;
-        if (holder._done) return;
+        // повторный клик, пока чат грузится, второй запрос не запускает
+        if (holder._done || holder._busy) return;
+        holder._busy = true;
         holder.innerHTML = '<div class="sub" style="padding:4px 0">Загружаю чат…</div>';
         const t = new Date(x.r.time).getTime();
         try {
@@ -4000,6 +4008,8 @@ const Panel = {
                 : '<div class="sub" style="padding:4px 0">Других сообщений рядом нет</div>';
         } catch (e) {
             holder.innerHTML = '<div class="sub" style="padding:4px 0">Не удалось загрузить</div>';
+        } finally {
+            holder._busy = false;
         }
     },
     susWire(box, d) {
@@ -4027,7 +4037,8 @@ const Panel = {
             redraw();
         };
         box.querySelector('[data-a="adms"]').onclick = () => {
-            const list = [...new Set(ed.querySelector('textarea').value.split(/[\s,;]+/).map(x => x.trim()).filter(x => /^[A-Za-z0-9]+_[A-Za-z0-9]+$/.test(x)))];
+            // по нику на строку; «Имя Фамилия» и «Имя.Фамилия» приводим к Имя_Фамилия
+            const list = [...new Set(ed.querySelector('textarea').value.split(/[\n,;]+/).map(x => x.trim().replace(/^([A-Za-z0-9]+)[ .]+([A-Za-z0-9]+)$/, '$1_$2')).filter(x => /^[A-Za-z0-9]+_[A-Za-z0-9]+$/.test(x)))];
             Store.set('admList', list);
             toast(`Сохранено ников: ${list.length}`);
             redraw();
@@ -4109,7 +4120,7 @@ const Panel = {
         this.report.links = d.list.map(g => `${g.nick}${g.banned ? ' (заблокирован)' : ''} — ${[...g.via].join(', ')}`);
         const nb = d.list.filter(g => g.banned).length;
         box.innerHTML = d.list.length
-            ? `<div class="sub" style="padding:6px 2px 8px">Проверено IP: ${d.ips}, устройств: ${d.devs}. Найдено аккаунтов: <b style="color:var(--tx)">${d.list.length}</b>${nb ? `, из них заблокировано <b class="vdl-neg">${nb}</b>` : ''}.${d.blk.length ? '' : ' Категории блокировок не найдены — пометок «заблокирован» не будет.'}</div>` +
+            ? `<div class="sub" style="padding:6px 2px 8px">Проверено IP: ${d.ips}, устройств: ${d.devs}. Найдено аккаунтов: <b style="color:var(--tx)">${d.list.length}</b>${nb ? `, из них заблокировано <b class="vdl-neg">${nb}</b>` : ''}.</div>` +
               d.list
                   .map(
                       g => `<div class="vdl-row"><div class="main"><div class="ttl"><span class="vdl-nick" data-nick="${U.esc(g.nick)}">${U.esc(g.nick)}</span>${
@@ -4259,7 +4270,11 @@ const Panel = {
     async tradeRows(id) {
         this._tradeCache = this._tradeCache || new Map();
         if (this._tradeCache.has(id)) return this._tradeCache.get(id);
-        const p = Api.page({ transaction_desc__ilike: `%TradeID: ${id}]%`, time__gte: new Date(Date.now() - 180 * 864e5).toISOString() }, 0).then(r => {
+        const since = new Date(Date.now() - 180 * 864e5).toISOString();
+        // «[TradeID: N] …»; если сайт пишет номер иначе — шире (лишние номера отсечёт точная проверка)
+        const p = Api.page({ transaction_desc__ilike: `%TradeID: ${id}]%`, time__gte: since }, 0)
+            .then(r => (r.length ? r : Api.page({ transaction_desc__ilike: `%TradeID:%${id}%`, time__gte: since }, 0)))
+            .then(r => {
             const exact = new RegExp(`TradeID:\\s*${id}(?!\\d)`);
             return r.filter(x => exact.test(String(x.transaction_desc || ''))).sort((a, b) => new Date(a.time) - new Date(b.time));
         });
@@ -4440,6 +4455,9 @@ const Panel = {
             if (!box.isConnected) return root.removeEventListener('mousedown', outside, true);
             if (!dd.contains(e.target)) shut();
         };
+        // перерисовка того же блока — прежний слушатель снимаем
+        if (box._outside) root.removeEventListener('mousedown', box._outside, true);
+        box._outside = outside;
         root.addEventListener('mousedown', outside, true);
 
         const qi = $('[data-a="q"]');
@@ -4625,6 +4643,8 @@ const Panel = {
             const nicks = group(conn(rows), r => r.player_name);
             if (into) return this.stale() ? undefined : this.fillMore(into, nicks, except, 'IP', ip);
             const devN = group(rows, devOf).length;
+            // пока шёл поиск, открыли другого — старые данные в новый отчёт не пишем
+            if (this.stale()) return;
             this.report = { kind: 'ip', ip, days, nicks };
             const rep = this.report;
             const o = this.out(`
@@ -4666,6 +4686,8 @@ const Panel = {
             this.prog('');
             const nicks = group(rows.filter(r => devOf(r) === dev), r => r.player_name);
             if (into) return this.stale() ? undefined : this.fillMore(into, nicks, except, 'устройство', dev);
+            // пока шёл поиск, открыли другого — старые данные в новый отчёт не пишем
+            if (this.stale()) return;
             this.report = { kind: 'dev', dev, days, nicks };
             const o = this.out(`
               <div class="vdl-sum"><div class="k"><small>Записей</small><b>${rows.length}</b></div><div class="k"><small>Аккаунтов</small><b>${nicks.length}</b></div></div>
@@ -4688,7 +4710,7 @@ const Panel = {
             }
             if (first.length && !first.every(same)) continue;
             if (!first.length || (Api.pageSize() && first.length < Api.pageSize() && (Api._sizeOk || first.length < 20))) return first;
-            return Api.all(params, 10, onPage, first, this.alive());
+            return (await Api.all(params, 10, onPage, first, this.alive())).filter(same);
         }
         throw new Error('сайт логов не дал искать по IP');
     },
@@ -6409,7 +6431,6 @@ const CompareView = {
         // нет доступа к админ-категориям — оба считаются игроками
         if (AdmGate.none()) return null;
         const act = AdminView.resolve().find(x => x.k === 'act' && x.id);
-        if (!act) return null;
         // нет категории «Админ действия» на сайте — неизвестно, а не «не админ»
         if (!act) return null;
         const since = new Date(AdminView.dayStart(AdminView.mskDay(Date.now()))).toISOString();
@@ -6588,7 +6609,8 @@ const CompareView = {
             for (const [s0, t] of [[A, 'первый'], [B, 'второй']]) {
                 if (!alive()) return;
                 this.prog(`Админ ли ${t}: админ-действия за сегодня…`, gen);
-                s0.adm = await this.adminToday(s0.nicks.map(g => g.k).concat(st['m' + (s0 === A ? 'a' : 'b')] === 'nick' ? [s0.q] : []).filter((x, i, a) => a.findIndex(y => sameNick(x, y)) === i), gen);
+                // дополнение: сбой проверки «админ ли» не срывает сравнение
+                s0.adm = await this.adminToday(s0.nicks.map(g => g.k).concat(st['m' + (s0 === A ? 'a' : 'b')] === 'nick' ? [s0.q] : []).filter((x, i, a) => a.findIndex(y => sameNick(x, y)) === i), gen).catch(() => null);
             }
             if (!alive()) return;
             // ники для переписки: по входам, а если входов нет — тот, что вписали в поле
@@ -6868,6 +6890,7 @@ const BotView = {
             if (!a || !b) return null;
             if (a > b) [a, b] = [b, a];
             const t0 = AdminView.dayStart(a) + (AdminView.hm(v('btfrom')) || 0);
+            if (a === b && AdminView.hm(v('btfrom')) != null && AdminView.hm(v('btto')) != null && AdminView.hm(v('btto')) < AdminView.hm(v('btfrom'))) return 'order';
             const t1 = Math.min(AdminView.hm(v('btto')) != null ? AdminView.dayStart(b) + AdminView.hm(v('btto')) + 59999 : AdminView.dayStart(b) + 864e5 - 1, Date.now());
             const ru = x => x.split('-').reverse().join('.');
             return [`${a === b ? ru(a) : `${ru(a)} — ${ru(b)}`}${v('btfrom') || v('btto') ? ` · ${v('btfrom') || '00:00'}–${v('btto') || '23:59'} МСК` : ''}`, () => [t0, t1]];
@@ -6876,6 +6899,7 @@ const BotView = {
             if (e.currentTarget.dataset.run && this.busy) return this.stop();
             if (r !== 'custom') return this.search(this.RANGES[r]);
             const cr = customRange();
+            if (cr === 'order') return toast('Время «по» раньше времени «с»', 'err');
             if (!cr) return toast('Выбери даты', 'err');
             this.search(cr);
         };
@@ -6946,7 +6970,8 @@ const BotView = {
         // «похожие написания» читают чаты целиком — тогда поиск по фразам не нужен
         const lowQ = p => p.replace(/^@/, '').toLowerCase();
         const cursors = [];
-        if (c.fuzzy) chats.forEach(ch => cursors.push({ params: { category_id__exact: ch.id, ...range }, cat: ch.id, name: ch.name, next: 0, done: false }));
+        // категории чатов не известны — «похожие написания» читают все записи периода
+        if (c.fuzzy) (chats.length ? chats : [{ id: null, name: 'все записи' }]).forEach(ch => cursors.push({ params: ch.id != null ? { category_id__exact: ch.id, ...range } : { ...range }, cat: ch.id, name: ch.name, next: 0, done: false }));
         else
             list
                 .filter(p => !list.some(q => q !== p && lowQ(q).length < lowQ(p).length && lowQ(p).includes(lowQ(q))))
@@ -9300,6 +9325,7 @@ addEventListener(
             if (TradeView.scrim === top) TradeView.scrim = null;
             if (AdminView.cfgScrim === top) AdminView.cfgScrim = null;
             if (BotView.cfgScrim === top) BotView.cfgScrim = null;
+            if (CompareView.scrim === top) CompareView.scrim = null;
         }
     },
     true
