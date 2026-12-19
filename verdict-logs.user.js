@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.142
+// @version      1.2.143
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.142
+// @version      1.2.143
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.142';
+const VERSION = '1.2.143';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -6923,16 +6923,24 @@ const BotView = {
         };
         CatLearn.discover().catch(() => {});
     },
-    prog(t, gen) {
+    prog(t, gen, quiet) {
         if (gen !== this._gen) return;
         // лог поиска: каждый шаг со временем от прошлого шага — видно, что тормозит
         const L = this._log;
-        if (L && t) {
+        if (L && t && !quiet) {
             const now = performance.now();
             L.push(`${((now - L.t0) / 1000).toFixed(1).padStart(7)} с  +${String(Math.round(now - L.last)).padStart(5)} мс  ${t}`);
             L.last = now;
         }
         if (this.scrim) progPaint(this.scrim.querySelector('.vdl-prog'), t);
+    },
+    // строка в лог без показа в строке прогресса
+    note(S, t) {
+        const L = S && S.log;
+        if (!L) return;
+        const now = performance.now();
+        L.push(`${((now - L.t0) / 1000).toFixed(1).padStart(7)} с  +${String(Math.round(now - L.last)).padStart(5)} мс  ${t}`);
+        L.last = now;
     },
     // скачать лог поиска: что и сколько грузилось
     saveLog(L) {
@@ -6983,16 +6991,23 @@ const BotView = {
         const started = performance.now();
         const L = (this._log = Object.assign([], { t0: started, last: started }));
         L.push(`Поиск ботов: ${label} · фраз ${list.length} · похожие написания: ${c.fuzzy ? 'да' : 'нет'} · уровни: ${c.levels ? 'да' : 'нет'} · заблокированные: ${c.hideBanned ? 'да' : 'нет'}`);
+        L.push(`VERDICT Логи ${VERSION} · ${navigator.userAgent}`);
+        L.push(`Период: ${range.time__gte} — ${range.time__lte} · сортировка ${Api.order} · страница сайта ${Api.pageSize() || '?'} · пауза ${Api.gap} мс`);
+        L.push(`Фразы: ${list.join(' | ')}`);
+        L.push(`Чаты (${chats.length}${chats.fallback ? ', по номерам — названия не подтверждены' : ''}): ${chats.map(x => `${x.id} ${x.name}`).join(' | ') || 'не известны — все записи'}`);
+        L.push(`Выбор чатов: ${Array.isArray(c.chats) ? 'вручную (' + c.chats.join(', ') + ')' : 'игровые по умолчанию'} · известно чатов ${Bots.allChats().length}`);
         // запросы к сайту — «курсоры»: продолжаются с того места, где остановились
         // фраза, в которой целиком есть другая фраза списка, ничего нового поиском не даст;
         // «похожие написания» читают чаты целиком — тогда поиск по фразам не нужен
         const lowQ = p => p.replace(/^@/, '').toLowerCase();
         const cursors = [];
+        // «br_banda» и «@br_banda», повтор одной фразы — один запрос: сайт ищет без @
+        const qs = [...new Map(list.map(p => [lowQ(p), p])).values()];
         // категории чатов не известны — «похожие написания» читают все записи периода
         if (c.fuzzy) (chats.length ? chats : [{ id: null, name: 'все записи' }]).forEach(ch => cursors.push({ params: ch.id != null ? { category_id__exact: ch.id, ...range } : { ...range }, cat: ch.id, name: ch.name, next: 0, done: false }));
         else
-            list
-                .filter(p => !list.some(q => q !== p && lowQ(q).length < lowQ(p).length && lowQ(p).includes(lowQ(q))))
+            qs
+                .filter(p => !qs.some(q => q !== p && lowQ(q).length < lowQ(p).length && lowQ(p).includes(lowQ(q))))
                 // сайт берёт одну категорию за запрос: фраза × чат. Без категории фраза «тг» тянет записи со всего сервера
                 // и съедает поиск (отбрасывает take); много чатов (больше 12) — одним запросом без категории
                 // «@ник» ищем без @
@@ -7001,6 +7016,7 @@ const BotView = {
                         cursors.push({ params: { transaction_desc__ilike: `%${p.replace(/^@/, '')}%`, ...(ch ? { category_id__exact: ch.id } : {}), ...range }, cat: ch && ch.id, name: `«${p}»${ch ? ' · ' + ch.name : ''}`, next: 0, done: false })
                     )
                 );
+        L.push(`Запросов (фраза × чат): ${cursors.length} — ${cursors.map(x => x.name).join(' | ')}`);
         const S = (this._scan = {
             label,
             c,
@@ -7024,17 +7040,29 @@ const BotView = {
     // записи страницы → в найденные (только чаты из списка, без повторов, только с фразами)
     take(S, arr, cat) {
         S.scanned = (S.scanned || 0) + arr.length;
+        const st = { chat: 0, dup: 0, miss: 0, ok: 0, cats: new Map(), missText: [] };
         arr.forEach(x => {
             if (x.category_id == null && cat) x = Object.assign({}, x, { category_id: cat });
-            if (S.chatIds.size && x.category_id != null && !S.chatIds.has(String(x.category_id))) return;
+            if (S.chatIds.size && x.category_id != null && !S.chatIds.has(String(x.category_id))) {
+                st.chat++;
+                st.cats.set(x.category_id, (st.cats.get(x.category_id) || 0) + 1);
+                return;
+            }
             const k = `${x.time}|${x.player_name}|${x.transaction_desc}`;
-            if (S.seen.has(k)) return;
+            if (S.seen.has(k)) return void st.dup++;
             S.seen.add(k);
             const hit = Bots.match(x.transaction_desc, S.list);
             // телеграмы — только из списка «Что ловить» и только через @; «@Gad_Om» tgHandles принимает за ник — берём и совпадения из списка
             const tg = [...new Set([...tgHandles(x.transaction_desc, true), ...hit.map(p => p.toLowerCase())])].filter(h => S.wanted.has(h));
-            if (hit.length || tg.length) S.rows.push(Object.assign({ _hit: hit, _tg: tg, _tgAll: tgHandles(x.transaction_desc) }, x));
+            if (hit.length || tg.length) {
+                st.ok++;
+                S.rows.push(Object.assign({ _hit: hit, _tg: tg, _tgAll: tgHandles(x.transaction_desc) }, x));
+            } else {
+                st.miss++;
+                if (st.missText.length < 3) st.missText.push(`${x.player_name}: ${String(x.transaction_desc || '').slice(0, 140)}`);
+            }
         });
+        return st;
     },
     // аккаунтов в списке при текущих галочках (как фильтрует render)
     visible(S) {
@@ -7065,26 +7093,48 @@ const BotView = {
             while (!banFirst && (budget > 0 || spare > 0) && !this.allDone(S) && this.visible(S).length < need) {
                 for (const cur of S.cursors) {
                     if (cur.done || (budget <= 0 && spare <= 0)) continue;
-                    const r = await Api.all(
-                        cur.params,
-                        2,
-                        (pg, n, d) => {
-                            this.take(S, d, cur.cat);
-                            if (d.length) budget--;
-                            else spare--;
-                            this.prog(`${cur.name}: записей ${cur.next + n}, найдено ${S.rows.length}…`, gen);
-                        },
-                        null,
-                        alive,
-                        cur.next
-                    );
+                    const off0 = cur.next;
+                    let r;
+                    try {
+                        r = await Api.all(
+                            cur.params,
+                            2,
+                            (pg, n, d) => {
+                                const st = this.take(S, d, cur.cat);
+                                if (d.length) budget--;
+                                else spare--;
+                                this.note(S, `${cur.name} · с ${off0 + n - d.length}: пришло ${d.length}, подошло ${st.ok}` + (st.dup ? `, повторы ${st.dup}` : '') + (st.chat ? `, другой чат ${st.chat} (${[...st.cats].map(([k, v]) => k + '×' + v).join(', ')})` : '') + (st.miss ? `, без фразы ${st.miss}` : '') + ` · всего строк ${S.rows.length}`);
+                                st.missText.forEach(t => this.note(S, `      без фразы: ${t}`));
+                                this.prog(`${cur.name}: записей ${cur.next + n}, найдено ${S.rows.length}…`, gen, true);
+                            },
+                            null,
+                            alive,
+                            cur.next
+                        );
+                    } catch (e) {
+                        this.note(S, `${cur.name} · ошибка: ${e.message}`);
+                        throw e;
+                    }
                     if (!alive()) return;
+                    if (r.noAccess) this.note(S, `${cur.name} · нет доступа к категории`);
                     cur.next = r.next;
                     cur.done = !r.capped;
+                    if (cur.done) this.note(S, `${cur.name} · конец, записей ${r.next}`);
                 }
                 this.analyze(S);
+                // пока ничего не нашлось — бюджет не останавливает: иначе поиск сдаётся на середине списка фраз
+                if (!this.visible(S).length && budget <= 0 && spare <= 0 && !this.allDone(S)) {
+                    this.note(S, 'Бюджет порции кончился, а найденных нет — продолжаю');
+                    budget = 15;
+                    spare = 40;
+                }
+            }
+            {
+                const left = S.cursors.filter(x => !x.done).length;
+                this.note(S, `Порция: ${banFirst ? 'сначала блокировки' : this.allDone(S) ? 'все запросы пройдены' : this.visible(S).length >= need ? `хватит на страницы (${this.visible(S).length} из ${need})` : `бюджет кончился (страниц с записями ${budget}, пустых ${spare})`} · осталось запросов ${left} · строк ${S.rows.length}`);
             }
             this.analyze(S);
+            this.logSum(S);
             this.show(S, true);
             // кто уже заблокирован: записи о блокировках за период — один раз за поиск, дальше применяются ко всем догруженным
             if ((S.c.hideBanned || S.forceBan) && S.banRows == null && S.arr.length) {
@@ -7096,12 +7146,17 @@ const BotView = {
             await this.checkPage(S, gen, alive);
             if (!alive()) return;
             this.analyze(S);
+            this.logSum(S, true);
             if (first) Notify.done(this.scrim, 'Поиск ботов готов', `${S.label}: найдено ${S.arr.length}`);
         } catch (e) {
             if (!alive()) return;
-            S.log.push('Ошибка: ' + e.message);
+            S.log.push('Ошибка: ' + e.message + (e.stack ? '\n' + String(e.stack).split('\n').slice(1, 6).join('\n') : ''));
             if (S.arr && S.arr.length) toast('Не получилось: ' + e.message, 'err');
-            else this.scrim.querySelector('.vdl-out').innerHTML = `<div class="card" style="padding:14px">${icon('x', 14)} Не получилось: ${U.esc(e.message)}</div>`;
+            else {
+                const out = this.scrim.querySelector('.vdl-out');
+                out.innerHTML = `<div class="card" style="padding:14px">${icon('x', 14)} Не получилось: ${U.esc(e.message)}</div><div class="btns" style="margin-top:12px"><span style="flex:1"></span><button class="btn" data-a="botlog">${icon('download', 14)}Лог поиска</button></div>`;
+                out.querySelector('[data-a="botlog"]').onclick = () => this.saveLog(S.log);
+            }
             S.failed = true;
         } finally {
             if (S.loading === gen) S.loading = false;
@@ -7122,6 +7177,16 @@ const BotView = {
                 }
             }
         }
+    },
+    // итог разбора в лог: сколько аккаунтов и почему они в списке / скрыты
+    logSum(S, full) {
+        const a = S.arr || [];
+        this.note(S, `Разбор: строк ${S.rows.length}, аккаунтов ${a.length}, ботов ${a.filter(g => g.bot).length}, слабых ${a.filter(g => g.weak).length}, заблокированы ${a.filter(g => g.banned).length}, видно в списке ${this.visible(S).length}`);
+        if (!full) return;
+        a.slice(0, 60).forEach(g =>
+            this.note(S, `   ${g.nick}${g.id != null ? ' #' + g.id : ''}: сообщ. ${g.n}, фразы ${[...g.hits].join(',') || '—'}, тг ${[...g.tg].join(',') || '—'}, ${g.bot ? 'бот' : g.weak ? 'слабое' : 'не бот'}${g.banned ? ', заблокирован' : ''}${g.why.length ? ' — ' + g.why.join('; ') : ''}`)
+        );
+        if (a.length > 60) this.note(S, `   … и ещё ${a.length - 60}`);
     },
     // показанная страница: уровни (у тех, кто ещё не бот) и точечная проверка блокировок по нику (у ботов)
     async checkPage(S, gen, alive) {
@@ -7334,6 +7399,7 @@ const BotView = {
         S.blk = blk;
         S.banCapped = capped;
         S.banRows = rows.sort((x, y) => new Date(x.time) - new Date(y.time));
+        this.note(S, `Блокировки: категории ${blk.map(x => `${x.id} ${x.name}`).join(' | ') || 'не найдены'} · записей ${rows.length}${capped ? ' (не все — лимит страниц)' : ''}`);
         S.blkInfo = blk.length
             ? `Блокировки искал в: ${blk.map(x => x.name).join(', ')}`
             : 'Категории блокировок не найдены — проверены только записи по нику. Номера можно вписать в «Админ-действия» → «Что считать».';
