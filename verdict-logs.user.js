@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.146
+// @version      1.2.147
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.146
+// @version      1.2.147
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.146';
+const VERSION = '1.2.147';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -6315,7 +6315,11 @@ const Bots = {
     },
     // все известные категории чатов
     allChats() {
-        return AdminView.known().filter(x => catSure(x.id) && /чат|chat/i.test(x.name) && !/админ|admin/i.test(x.name));
+        return AdminView.known().filter(x => catSure(x.id) && (/чат|chat/i.test(x.name) || this.isAd(x.name)) && !/админ|admin/i.test(x.name));
+    },
+    // «Реклама»: P-Security мутит бота до чата — «Получил мут за слив чата. Текст: …» пишется туда
+    isAd(name) {
+        return /реклам/i.test(name);
     },
     // по умолчанию боты пишут в игровые чаты: RP и NonRP
     isGameChat(name) {
@@ -6324,6 +6328,18 @@ const Bots = {
     // где искать: выбранные вручную или игровые чаты; пусто — категории ещё неизвестны, ищем везде
     chats(c = this.cfg()) {
         const all = this.allChats();
+        // «Реклама» включена по умолчанию: в выбранный вручную список добавляем один раз, дальше её можно снять
+        if (Array.isArray(c.chats) && !c.adAdded) {
+            const ad = all.filter(x => this.isAd(x.name)).map(x => String(x.id));
+            if (ad.length) {
+                const saved = Store.get('botCfg', {});
+                saved.chats = [...new Set([...(saved.chats || c.chats), ...ad])];
+                saved.adAdded = true;
+                Store.set('botCfg', saved);
+                c.chats = saved.chats;
+                c.adAdded = true;
+            }
+        }
         if (Array.isArray(c.chats)) {
             const got = all.filter(x => c.chats.includes(String(x.id)));
             // названия выбранных чатов пока не подтверждены — ищем по их номерам
@@ -6332,8 +6348,8 @@ const Bots = {
             fb.fallback = true;
             return fb;
         }
-        const game = all.filter(x => this.isGameChat(x.name));
-        return game.length ? game : all;
+        const game = all.filter(x => this.isGameChat(x.name) || this.isAd(x.name));
+        return game.some(x => !this.isAd(x.name)) ? game : all;
     },
     phrases(c = this.cfg()) {
         return String(c.phrases || '')
@@ -7695,7 +7711,9 @@ const BotView = {
             fuzzy: v('fuzzy').checked,
             marks: v('marks').checked,
             hideBanned: v('hideBanned').checked,
-            chats: ch.length ? ch.filter(x => x.checked).map(x => x.dataset.chat) : c.chats
+            chats: ch.length ? ch.filter(x => x.checked).map(x => x.dataset.chat) : c.chats,
+            // «Реклама» уже была в списке — снятая галочка остаётся снятой
+            adAdded: !!(c.adAdded || ch.some(x => Bots.isAd(CATS[x.dataset.chat] || '')))
         };
     },
     settings() {
