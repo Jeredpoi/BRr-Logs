@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.144
+// @version      1.2.145
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.144
+// @version      1.2.145
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.144';
+const VERSION = '1.2.145';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -7368,7 +7368,15 @@ const BotView = {
             blkInfo: S.blkInfo || '',
             range: S.range
         });
-        this.render(this.scrim.querySelector('.vdl-out'), S.view);
+        const out = this.scrim.querySelector('.vdl-out');
+        try {
+            this.render(out, S.view);
+        } catch (e) {
+            // список не нарисовался — не молчим: ошибка в лог и на экран
+            S.log.push('Ошибка показа списка: ' + e.message + (e.stack ? '\n' + String(e.stack).split('\n').slice(1, 8).join('\n') : ''));
+            out.innerHTML = `<div class="card" style="padding:14px">${icon('x', 14)} Найдено аккаунтов ${S.arr.length}, но список не показался: ${U.esc(e.message)}</div><div class="btns" style="margin-top:12px"><span style="flex:1"></span><button class="btn" data-a="botlog">${icon('download', 14)}Лог поиска</button></div>`;
+            out.querySelector('[data-a="botlog"]').onclick = () => this.saveLog(S.log);
+        }
     },
     // записи о блокировках за период (с начала периода до сейчас) — один раз за поиск
     async banLoad(S, gen, alive) {
