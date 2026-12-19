@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.145
+// @version      1.2.146
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.145
+// @version      1.2.146
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.145';
+const VERSION = '1.2.146';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -6253,7 +6253,7 @@ const AdminView = {
 
 // ---------- Боты: реклама в чатах, много аккаунтов с одного IP, низкий уровень ----------
 // ищем только эти телеграмы (свои можно дописать в «Что ловить»)
-const BOT_PHRASES = ['@br_banda'];
+const BOT_PHRASES = ['OnlinePrime', '@OnlinePrime', 'br_lavka', '@br_lavka', 'avan_br', '@avan_br'];
 // латиница и цифры, похожие на русские буквы, — к русским; без пробелов и знаков
 const BOT_LOOK = { a: 'а', b: 'в', c: 'с', e: 'е', g: 'г', h: 'н', k: 'к', m: 'м', n: 'п', o: 'о', p: 'р', r: 'г', t: 'т', u: 'и', x: 'х', y: 'у', 0: 'о', 3: 'з', 6: 'б', ё: 'е' };
 function botNorm(s, keepLatin) {
@@ -6299,6 +6299,17 @@ const Bots = {
                 Store.set('botCfg', saved);
             }
             Store.set('botCfgV', 4);
+        }
+        // 1.2.146: br_banda и RoyalRussia_Online больше не рекламируют — убираем; OnlinePrime, br_lavka, avan_br — добавляем
+        if (Store.get('botCfgV', 0) < 5) {
+            if (saved.phrases != null) {
+                const old = ['br_banda', '@br_banda', 'royalrussia_online', '@royalrussia_online'];
+                const list = String(saved.phrases).split(/\n|,/).map(x => x.trim()).filter(x => x && !old.includes(x.toLowerCase()));
+                const seen = new Set();
+                saved.phrases = [...BOT_PHRASES, ...list].filter(x => !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase())).join('\n');
+                Store.set('botCfg', saved);
+            }
+            Store.set('botCfgV', 5);
         }
         return Object.assign({}, this.DEF, saved);
     },
@@ -7034,7 +7045,7 @@ const BotView = {
             probed: new Map(),
             spent: 0,
             log: L,
-            view: { page: 0, hideBan: false, showWeak: false }
+            view: { page: 0, hideBan: c.hideBanned !== false, showWeak: false }
         });
         await this.pump(S, true);
     },
@@ -7185,7 +7196,7 @@ const BotView = {
         this.note(S, `Разбор: строк ${S.rows.length}, аккаунтов ${a.length}, ботов ${a.filter(g => g.bot).length}, слабых ${a.filter(g => g.weak).length}, заблокированы ${a.filter(g => g.banned).length}, видно в списке ${this.visible(S).length}`);
         if (!full) return;
         a.slice(0, 60).forEach(g =>
-            this.note(S, `   ${g.nick}${g.id != null ? ' #' + g.id : ''}: сообщ. ${g.n}, фразы ${[...g.hits].join(',') || '—'}, тг ${[...g.tg].join(',') || '—'}, ${g.bot ? 'бот' : g.weak ? 'слабое' : 'не бот'}${g.banned ? ', заблокирован' : ''}${g.why.length ? ' — ' + g.why.join('; ') : ''}`)
+            this.note(S, `   ${g.nick}${g.id != null ? ' #' + g.id : ''}: сообщ. ${g.n}, фразы ${[...g.hits].join(',') || '—'}, тг ${[...g.tg].join(',') || '—'}, ${g.bot ? 'бот' : g.weak ? 'слабое' : 'не бот'}${g.banned ? `, заблокирован (${fmtDate(g.banned.t)} · ${g.banned.src || ''}: ${String(g.banned.desc || '').slice(0, 120)})` : ''}${g.why.length ? ' — ' + g.why.join('; ') : ''}`)
         );
         if (a.length > 60) this.note(S, `   … и ещё ${a.length - 60}`);
     },
@@ -7424,13 +7435,19 @@ const BotView = {
         // «бан» отдельным словом (не «банк», «банда»): \b в JS видит только латиницу, поэтому границы — вручную
         const BAN = /заблок|забан|блокир|(^|[^а-яё])бан(а|у|е|ом|ы|ил[аи]?)?(?![а-яё])|\bban(ned)?\b|\bblock(ed)?\b/i;
         const UN = /разбан|разблок|unban|unblock|снял[аи]?\s+(бан|блок)|сня(т|ли)\s+(бан|блок)/i;
+        // просмотр / проверка блокировок — не блокировка
+        const VIEW = /просмотр|посмотрел|проверил|истори[яюи]|baninfo|offstat/i;
         const apply = (rows, only) =>
             rows.forEach(x => {
                 const cat = catOf(x.category_id);
                 const txt = String(x.transaction_desc || '');
                 const un = UN.test(txt);
+                // сообщения в самих чатах («сниму бан, пиши @x») — не блокировки
+                if (S.chatIds.has(String(x.category_id))) return;
+                if (!un && VIEW.test(txt)) return;
                 // «Админ-блокировки» — любая запись; остальное — только со словами бан/блок
                 if (!un && !(cat && cat.k === 'block') && !BAN.test(txt)) return;
+                const t = new Date(x.time).getTime() || 0;
                 const seen = new Set();
                 // любые «слова» латиницей: у ботов ники часто без подчёркивания (Arcanum777), их тоже ищем в тексте блокировки
                 const fromText = txt.match(/[A-Za-z0-9_]{3,49}/g) || [];
@@ -7439,8 +7456,10 @@ const BotView = {
                 cands.forEach(n => {
                     const g = n && byNick.get(n.toLowerCase());
                     if (!g || seen.has(g) || (only && g !== only)) return;
+                    // заблокированный писать не может: аккаунт, писавший в чат позже этой записи, ею не заблокирован
+                    if (!un && t && g.last && t < g.last - 60e3) return;
                     seen.add(g);
-                    g.banned = un ? null : banInfo(x.time, txt);
+                    g.banned = un ? null : Object.assign(banInfo(x.time, txt), { src: `${cat ? cat.name : 'запись по нику'}, ${n.toLowerCase() === String(x.player_name || '').toLowerCase() ? 'сам игрок' : 'ник в тексте'}` });
                 });
             });
         apply(S.banRows);
@@ -7654,7 +7673,7 @@ const BotView = {
                 <div class="vdl-mrow"><input type="checkbox" data-k="levels" ${c.levels ? 'checked' : ''} style="width:18px;height:18px"><span class="nm">Проверять уровень</span></div>
                 <div class="vdl-mrow"><input type="checkbox" data-k="fuzzy" ${c.fuzzy ? 'checked' : ''} style="width:18px;height:18px"><span class="nm">Похожие написания <span class="muted">(тeлеграм латиницей, т е л е г р а м — дольше)</span></span></div>
                 <div class="vdl-mrow"><input type="checkbox" data-k="marks" ${c.marks ? 'checked' : ''} style="width:18px;height:18px"><span class="nm">Пометки в таблице логов</span></div>
-                <div class="vdl-mrow"><input type="checkbox" data-k="hideBanned" ${c.hideBanned ? 'checked' : ''} style="width:18px;height:18px"><span class="nm">Проверять заблокированных сразу при поиске</span></div>
+                <div class="vdl-mrow"><input type="checkbox" data-k="hideBanned" ${c.hideBanned ? 'checked' : ''} style="width:18px;height:18px"><span class="nm">Скрывать заблокированных</span></div>
               </div></div>
               <div class="sec"><h4>Где искать</h4><div class="card">${
                   Bots.allChats().length || chats.fallback
