@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.139
+// @version      1.2.140
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.139
+// @version      1.2.140
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.139';
+const VERSION = '1.2.140';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -226,8 +226,26 @@ const ED_NAME = { full: 'полная', aa: 'Аналитика + Админ-д�
 const CTX = { info: null, logsNick: '' };
 const API_PAGE = 50;
 
+// id доступа VERDICT присылает зашифрованным: мы отдаём открытый ключ (ECDH P-256), он шифрует id общим ключом
+async function vdKeys() {
+    try {
+        const S = crypto.subtle;
+        const pair = await S.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveKey']);
+        const pub = btoa(String.fromCharCode(...new Uint8Array(await S.exportKey('raw', pair.publicKey))));
+        const open = async box => {
+            const raw = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+            const peer = await S.importKey('raw', raw(box.k), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+            const key = await S.deriveKey({ name: 'ECDH', public: peer }, pair.privateKey, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+            return new TextDecoder().decode(await S.decrypt({ name: 'AES-GCM', iv: raw(box.iv) }, key, raw(box.ct)));
+        };
+        return { pub, open };
+    } catch {
+        return null;
+    }
+}
+
 function findVerdict(wait = 5000) {
-    return new Promise(resolve => {
+    return new Promise(async resolve => {
         let done = false;
         const fin = v => {
             if (done) return;
@@ -236,14 +254,31 @@ function findVerdict(wait = 5000) {
             document.removeEventListener('verdict:ready', ping);
             resolve(v);
         };
-        const pong = e => {
+        const keys = await vdKeys();
+        const pong = async e => {
+            let d;
             try {
-                fin(JSON.parse(e.detail));
+                d = JSON.parse(e.detail);
             } catch {
-                /* чужое событие */
+                return; /* чужое событие */
             }
+            if (!d || typeof d !== 'object') return;
+            const box = d.box;
+            delete d.box;
+            if (box && keys) {
+                try {
+                    const lid = await keys.open(box);
+                    if (/^[0-9a-f]{64}$/.test(lid)) d.lid = lid;
+                } catch {
+                    /* не расшифровалось — ответ не от VERDICT */
+                    return;
+                }
+            }
+            // старый VERDICT присылает id открытым текстом
+            if (typeof d.lid !== 'string') d.lid = '';
+            fin(d);
         };
-        const ping = () => document.dispatchEvent(new CustomEvent('verdict:ping'));
+        const ping = () => document.dispatchEvent(new CustomEvent('verdict:ping', { detail: JSON.stringify(keys ? { k: keys.pub } : {}) }));
         document.addEventListener('verdict:pong', pong);
         document.addEventListener('verdict:ready', ping);
         ping();
@@ -259,7 +294,7 @@ function gmReq(o) {
             Object.assign({ anonymous: true, timeout: 30000 }, o, {
                 onload: r => res({ ok: true, r }),
                 onerror: e => res({ ok: false, why: (e && e.error) || 'нет связи' }),
-                ontimeout: () => res({ ok: false, why: 'сервер долго не отвечает' })
+                ontimeout: () => res({ ok: false, why: 'сервер долго не отвечает', slow: true })
             })
         )
     );
@@ -275,21 +310,38 @@ const asJson = t => {
 
 // сервер владельца: ответ-объект или null (нет связи / не JSON / 5xx) — тогда идём запасным путём через Google
 let srvDownAt = 0;
-async function srvPost(path, body) {
+// sent: сюда кладём { maybe: true }, если сервер мог принять запрос, но не ответил (таймаут, ошибка на обработке)
+async function srvPost(path, body, sent) {
     if (typeof GMX !== 'function' || Date.now() - srvDownAt < 60e3) return null;
     const a = await gmReq({ method: 'POST', url: SRV + path, timeout: 12000, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, data: JSON.stringify(body) });
     const j = a.ok && a.r.status < 500 ? asJson(a.r.responseText) : null;
-    if (!j || typeof j !== 'object') srvDownAt = Date.now();
+    if (!j || typeof j !== 'object') {
+        srvDownAt = Date.now();
+        // 502/503 и обрыв связи — до сервера не дошло
+        if (sent) sent.maybe = a.slow || (a.ok && a.r.status >= 500 && a.r.status !== 502 && a.r.status !== 503);
+    }
     return j && typeof j === 'object' ? j : null;
 }
 
+function reqId() {
+    const b = new Uint8Array(12);
+    crypto.getRandomValues(b);
+    return [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+
+// обращение не должно уйти дважды: у запроса свой id (сервер повтор с тем же id не записывает),
+// а если запрос мог уже дойти — запасным путём не шлём
+const MAYBE_TAKEN = 'сервер не ответил вовремя — обращение могло дойти. Проверь «Мои обращения», прежде чем отправлять снова';
 async function mailCall(body, withCookies) {
+    if (body.action === 'send' && !body.rid) body = Object.assign({}, body, { rid: reqId() });
     if (!withCookies) {
-        const s = await srvPost('/api/mail', body);
+        const sent = {};
+        const s = await srvPost('/api/mail', body, sent);
         if (s) {
             if (s.error) throw new Error(s.error);
             return s;
         }
+        if (sent.maybe && body.action === 'send') throw new Error(MAYBE_TAKEN);
     }
     if (!BRAND.dev.mail || typeof GMX !== 'function') throw new Error('нет связи с разработчиком');
     const a = await gmReq({
@@ -308,6 +360,8 @@ async function mailCall(body, withCookies) {
             const b = await gmReq({ method: 'GET', url: hop.replace(/&amp;/g, '&'), anonymous: !withCookies });
             if (b.ok) j = asJson(b.r.responseText);
         }
+        // ссылка на script.googleusercontent.com — запрос уже выполнен, повторять его нельзя
+        if (!j && hop && body.action === 'send') throw new Error(MAYBE_TAKEN);
         // доступ к почте может быть «все с аккаунтом Google» — тогда без cookies не пустит
         if (!j && !withCookies) return mailCall(body, true);
         if (!j) {
