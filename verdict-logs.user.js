@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.141
+// @version      1.2.142
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -25,7 +25,7 @@
 // ==UserScript==
 // @name         VERDICT Логи
 // @namespace    verdict.br.logs
-// @version      1.2.141
+// @version      1.2.142
 // @description  Аналитика по игроку (IP, устройства, платформа, сессии, деньги, трейды), подсчёт админ-действий для кураторов, подсветка повторов, просмотр трейдов на logs.blackrussia.online. Работает вместе с VERDICT.
 // @author       Максим Паль!?
 // @match        https://logs.blackrussia.online/*
@@ -44,7 +44,7 @@
 // @noframes
 // ==/UserScript==
 
-const VERSION = '1.2.141';
+const VERSION = '1.2.142';
 const MAIL = 'https://script.google.com/macros/s/AKfycbytX0c4kEDYpUj_6-gMYPcuMeTQr79idfeeR0RTe3jd0StcKkJ-DGAaPppysbUx7aLmUA/exec';
 const SRV = 'https://201-10-74-8.sslip.io';
 // сервер, отдавая личную копию скрипта, подставляет сюда личный токен; строка осталась как есть — токена нет
@@ -1114,14 +1114,18 @@ const LOGS_UI_CSS = `
 
 /* Точка: только opacity + transform */
 .vdl-prog .vdl-pdot { position: relative; display: inline-block; width: 6px; height: 6px; margin: 0 7px 1px 1px; border-radius: 50%;
-  background: var(--acc); animation: vdlPdot 1.8s ease-in-out infinite; }
-.vdl-prog.read .vdl-pdot { animation-duration: 3.6s; }           /* «читаю» — дышит медленнее */
+  background: var(--acc); animation: vdlPdot 2.4s cubic-bezier(.45, 0, .55, 1) infinite; will-change: opacity; }
+/* масштаб у точки в 6 px шагает по пикселям — дышит не она, а мягкий ореол на своём слое */
+.vdl-prog .vdl-pdot::before { content: ''; position: absolute; inset: -3px; border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--acc) 65%, transparent), transparent);
+  transform: translateZ(0) scale(.6); opacity: 0; will-change: transform, opacity;
+  animation: vdlPhalo 2.4s cubic-bezier(.33, 0, .2, 1) infinite; }
 
 /* Готово: акцент «перетекает» в зелёный волной слева направо, точка хлопает кольцом */
 .vdl-prog.done { --rs-c: color-mix(in srgb, var(--ok) 42%, var(--tx-2)); --b-c: color-mix(in srgb, var(--ok) 28%, #fff); }
-.vdl-prog.done .vdl-pdot { background: var(--ok); animation: vdlPop .8s cubic-bezier(.3, 1.6, .5, 1) 1 forwards; }
-.vdl-prog.done .vdl-pdot::after { content: ''; position: absolute; inset: -1px; border-radius: 50%;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--ok) 70%, transparent), transparent); opacity: 0; animation: vdlRing 1.3s ease-out 1 forwards; }
+.vdl-prog.done .vdl-pdot { background: var(--ok); opacity: 1; animation: none; transition: background .4s ease; }
+.vdl-prog.done .vdl-pdot::before { display: none; }
+.vdl-prog.done .vdl-pdot::after { display: none; } /* кольцо обрезалось маской строки квадратом */
 .vdl-prog.done .pl, .vdl-prog.done .rs {
   background-size: 300% 100%; background-position: 100% 0;
   animation: vdlWave 1.5s cubic-bezier(.45, 0, .35, 1) 1 forwards;
@@ -1131,7 +1135,8 @@ const LOGS_UI_CSS = `
 .vdl-prog.done .fr { color: var(--ok); background: color-mix(in srgb, var(--ok) 16%, transparent); }
 
 @keyframes vdlShim { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
-@keyframes vdlPdot { 0%, 100% { opacity: .45; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.1); } }
+@keyframes vdlPdot { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+@keyframes vdlPhalo { 0% { transform: translateZ(0) scale(.6); opacity: .9; } 100% { transform: translateZ(0) scale(2.4); opacity: 0; } }
 @keyframes vdlWave { from { background-position: 100% 0; } to { background-position: 0 0; } }
 @keyframes vdlRing { 0% { opacity: .9; transform: scale(1); } 100% { opacity: 0; transform: scale(4); } }
 @keyframes vdlPop  { 0% { opacity: .6; transform: scale(.7); } 60% { opacity: 1; transform: scale(1.6); } 100% { opacity: 1; transform: scale(1); } }
@@ -1142,7 +1147,8 @@ const LOGS_UI_CSS = `
   .vdl-prog .pl { -webkit-text-fill-color: var(--acc); }
   .vdl-prog .rs { -webkit-text-fill-color: var(--rs-c); }
   .vdl-prog.done .pl { -webkit-text-fill-color: var(--ok); }
-  .vdl-prog .vdl-pdot { animation: none !important; opacity: 1; transform: none; }
+  .vdl-prog .vdl-pdot, .vdl-prog .vdl-pdot::before { animation: none !important; opacity: 1; transform: none; }
+  .vdl-prog .vdl-pdot::before { display: none; }
   .vdl-prog .vdl-pdot::after { display: none; }
   .vdl-prog.on::before, .vdl-prog.on::after { animation: none !important; transition: none; will-change: auto; translate: none; }
   .vdl-prog.on::after, .vdl-prog.on.ind::before, .vdl-prog.on.done::before { display: none; }
@@ -3096,11 +3102,23 @@ function runBtn(scrim, run, label) {
 // по шагам; без счётчика по строке ходит мягкий блик. Разметка одна на весь поиск — анимации не перезапускаются
 function progPaint(el, t) {
     if (!el) return;
-    if (!t) {
+    const clear = () => {
+        clearTimeout(el._doneT);
         el.textContent = '';
         el.className = 'vdl-prog';
+    };
+    if (!t) {
+        // работа закончилась: строка зеленеет, свет проходит по ней, и она тает (≈4,4 с, см. .vdl-prog.done)
+        if (el.classList.contains('on') && !el.classList.contains('done')) {
+            el.classList.remove('ind', 'read');
+            el.classList.add('done');
+            clearTimeout(el._doneT);
+            el._doneT = setTimeout(() => el.classList.contains('done') && clear(), 4500);
+        } else if (!el.classList.contains('done')) clear();
         return;
     }
+    // новая работа, пока «готово» ещё не растаяло, — начинаем строку заново
+    if (el.classList.contains('done')) clear();
     const f = /(\d+)\s*(?:\/|из)\s*(\d+)/.exec(t),
         a = f ? +f[1] : 0,
         n = f ? +f[2] : 0,
@@ -6975,9 +6993,11 @@ const BotView = {
         else
             list
                 .filter(p => !list.some(q => q !== p && lowQ(q).length < lowQ(p).length && lowQ(p).includes(lowQ(q))))
-                // чатов много — одним запросом пошире (лишнее отбросит фильтр чатов); «@ник» ищем без @
+                // сайт берёт одну категорию за запрос: фраза × чат. Без категории фраза «тг» тянет записи со всего сервера
+                // и съедает поиск (отбрасывает take); много чатов (больше 12) — одним запросом без категории
+                // «@ник» ищем без @
                 .forEach(p =>
-                    (chats.length && chats.length <= 3 ? chats : [null]).forEach(ch =>
+                    (chats.length && chats.length <= 12 ? chats : [null]).forEach(ch =>
                         cursors.push({ params: { transaction_desc__ilike: `%${p.replace(/^@/, '')}%`, ...(ch ? { category_id__exact: ch.id } : {}), ...range }, cat: ch && ch.id, name: `«${p}»${ch ? ' · ' + ch.name : ''}`, next: 0, done: false })
                     )
                 );
@@ -7003,6 +7023,7 @@ const BotView = {
     },
     // записи страницы → в найденные (только чаты из списка, без повторов, только с фразами)
     take(S, arr, cat) {
+        S.scanned = (S.scanned || 0) + arr.length;
         arr.forEach(x => {
             if (x.category_id == null && cat) x = Object.assign({}, x, { category_id: cat });
             if (S.chatIds.size && x.category_id != null && !S.chatIds.has(String(x.category_id))) return;
@@ -7037,17 +7058,20 @@ const BotView = {
         const t = performance.now();
         try {
             const need = (S.view.page + 3) * 25;
+            // бюджет — страницы с записями (пустые страницы почти не нагружают сайт); spare — страховка от бесконечного листания
             let budget = S.c.fuzzy ? 30 : 15;
+            let spare = 40;
             // по кругу, по 2 страницы сайта с каждого запроса — чтобы первая порция была не из одной фразы
-            while (!banFirst && budget > 0 && !this.allDone(S) && this.visible(S).length < need) {
+            while (!banFirst && (budget > 0 || spare > 0) && !this.allDone(S) && this.visible(S).length < need) {
                 for (const cur of S.cursors) {
-                    if (cur.done || budget <= 0) continue;
+                    if (cur.done || (budget <= 0 && spare <= 0)) continue;
                     const r = await Api.all(
                         cur.params,
                         2,
                         (pg, n, d) => {
                             this.take(S, d, cur.cat);
-                            budget--;
+                            if (d.length) budget--;
+                            else spare--;
                             this.prog(`${cur.name}: записей ${cur.next + n}, найдено ${S.rows.length}…`, gen);
                         },
                         null,
@@ -7262,7 +7286,8 @@ const BotView = {
         const took = sec >= 60 ? `${Math.floor(sec / 60)} мин ${sec % 60} с` : `${sec} с`;
         Object.assign(S.view, {
             scan: S,
-            label: done ? `${S.label} · поиск занял ${took}` : `${S.label} · загружено сообщений ${S.rows.length}`,
+            label: done ? `${S.label} · поиск занял ${took}` : `${S.label} · проверено записей ${S.scanned || 0}`,
+            scanned: S.scanned || 0,
             more: !done,
             banReady: !(S.c.hideBanned || S.forceBan) || !!S.banRows,
             log: S.log,
@@ -7364,7 +7389,8 @@ const BotView = {
         const pages = Math.max(1, Math.ceil(arr.length / PER));
         d.page = Math.min(Math.max(0, d.page || 0), pages - 1);
         const pageRows = arr.slice(d.page * PER, d.page * PER + PER);
-        const pager = pages > 1 || d.more ? `<div class="vdl-pager"><button class="btn" data-pg="${d.page - 1}" ${d.page ? '' : 'disabled'}>‹</button>${[...Array(pages).keys()]
+        // листалка — только когда есть что листать; при пустом списке вместо «0–0 из 0+» — «Искать дальше»
+        const pager = arr.length && (pages > 1 || d.more) ? `<div class="vdl-pager"><button class="btn" data-pg="${d.page - 1}" ${d.page ? '' : 'disabled'}>‹</button>${[...Array(pages).keys()]
             .filter(i => i === 0 || i === pages - 1 || Math.abs(i - d.page) <= 2)
             .map((i, k, a) => `${k && i - a[k - 1] > 1 ? '<span class="muted">…</span>' : ''}<button class="btn${i === d.page ? ' pri' : ''}" data-pg="${i}">${i + 1}</button>`)
             .join('')}<button class="btn" data-pg="${d.page + 1}" ${d.page < pages - 1 || d.more ? '' : 'disabled'}>›</button><span class="muted" style="margin-left:6px">${arr.length ? d.page * PER + 1 : 0}–${Math.min(arr.length, d.page * PER + PER)} из ${arr.length}${d.more ? '+' : ''}</span></div>` : '';
@@ -7456,10 +7482,20 @@ const BotView = {
                     <div class="vdl-btns"><button class="btn" data-an="${U.esc(g.nick)}">${icon('search', 13)}Игрок</button>${g.ips.size ? `<button class="btn" data-ip="${U.esc([...g.ips][0])}">IP</button>` : ''}</div></div>`
                         )
                         .join('')
-                  : `<div class="vdl-row"><div class="main sub">${!d.arr.length ? 'За этот период рекламных сообщений не найдено' : nWeak && !d.showWeak ? 'Есть только слабые совпадения — включи «Показать слабые совпадения»' : 'Все найденные заблокированы — сними «Скрыть заблокированных», чтобы увидеть их'}</div></div>`
+                  : `<div class="vdl-row"><div class="main sub">${!d.arr.length ? (d.more ? 'Пока ничего не нашлось' : 'За этот период рекламных сообщений не найдено') : nWeak && !d.showWeak ? 'Есть только слабые совпадения — включи «Показать слабые совпадения»' : 'Все найденные заблокированы — сними «Скрыть заблокированных», чтобы увидеть их'}</div></div>`
           }</div>
-          ${pager}
+          ${pageRows.length > 10 ? pager : ''}
           ${arr.length || (d.log && !d.partial) ? `<div class="btns" style="margin-top:12px"><span style="flex:1"></span>${d.log && !d.partial ? `<button class="btn" data-a="botlog" title="Что и сколько грузилось — чтобы понять, что тормозит">${icon('download', 14)}Лог поиска</button>` : ''}${arr.length ? `<button class="btn" data-a="copyb">${icon('download', 14)}Ники ботов</button><button class="btn" data-a="copy">${icon('download', 14)}Весь список</button>` : ''}</div>` : ''}`;
+        if (!arr.length && d.more && d.scan) {
+            const row = out.querySelector('[data-l="list"] .vdl-row');
+            if (row) {
+                row.insertAdjacentHTML('beforeend', `<div class="vdl-btns"><button class="btn" data-a="more">${icon('search', 13)}Искать дальше</button></div>`);
+                row.querySelector('[data-a="more"]').onclick = e => {
+                    e.currentTarget.disabled = true;
+                    this.pump(d.scan);
+                };
+            }
+        }
         const lg = out.querySelector('[data-a="botlog"]');
         if (lg) lg.onclick = () => this.saveLog(d.log);
         out.querySelectorAll('[data-pg]').forEach(
